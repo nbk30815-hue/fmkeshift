@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>準夜勤シフト管理カレンダー（年度・月別対応）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js (PDF直接ダウンロード対応) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+    }
+
+    /* Excelの罫線・週ブロック感を忠実に再現しつつモダンに整えたテーブルスタイル */
+    .shift-grid-table {
+      border-collapse: collapse;
+      width: 100%;
+      table-layout: fixed;
+    }
+
+    .shift-grid-table th,
+    .shift-grid-table td {
+      border: 1px solid #94a3b8;
+    }
+
+    /* 週の区切り線を太くして視認性向上 */
+    .week-top-border td {
+      border-top: 2px solid #475569;
+    }
+    .week-bottom-border td {
+      border-bottom: 2px solid #475569;
+    }
+
+    /* 編集モード時のセルホバー＆クリック操作感 */
+    body:not(.mode-readonly) .staff-cell {
+      cursor: pointer;
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    body:not(.mode-readonly) .staff-cell:hover {
+      background-color: #e0f2fe !important;
+      box-shadow: inset 0 0 0 2px #0284c7;
+    }
+    body:not(.mode-readonly) .staff-cell.active-target {
+      background-color: #bae6fd !important;
+      box-shadow: inset 0 0 0 2px #0369a1;
+    }
+
+    body:not(.mode-readonly) .time-cell {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    body:not(.mode-readonly) .time-cell:hover {
+      background-color: #f1f5f9;
+      text-decoration: underline;
+    }
+
+    /* 閲覧のみモード時のカーソル制御 */
+    body.mode-readonly .staff-cell,
+    body.mode-readonly .time-cell {
+      cursor: default;
+    }
+
+    /* パスワード誤入力時のシェイクアニメーション */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+
+    /* A4横向き印刷・PDF出力用スタイル */
+    @page {
+      size: A4 landscape;
+      margin: 8mm;
+    }
+
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        margin: 0;
+        padding: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      .print-compact-header {
+        margin-bottom: 4px !important;
+        padding-bottom: 2px !important;
+      }
+      .shift-grid-table th {
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+        font-size: 11px !important;
+      }
+      .date-header-cell {
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        font-size: 11px !important;
+      }
+      .slot-row td {
+        height: 19px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        font-size: 11px !important;
+      }
+      .print-summary-box {
+        margin-top: 6px !important;
+        padding: 4px 8px !important;
+        font-size: 10px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 起動時パスワード認証ロック画面（最前面 z-[60]） -->
+  <div id="password-lock-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div id="password-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden transform transition-all">
+      <!-- ヘッダー -->
+      <div class="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base font-bold tracking-tight">準夜勤シフト管理カレンダー</h2>
+            <p class="text-xs text-slate-300 mt-0.5">パスワードを入力してロックを解除</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- パスワード入力フォーム -->
+      <form id="form-password-unlock" class="p-6 space-y-4">
+        <div>
+          <label for="input-app-password" class="block text-xs font-bold text-slate-700 mb-1.5">
+            パスワード（4桁の数字）
+          </label>
+          <div class="relative">
+            <input
+              type="password"
+              id="input-app-password"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="パスワードを入力"
+              class="w-full px-4 py-3 text-center text-lg font-bold tracking-[0.35em] border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/30 transition"
+              required
+              autofocus
+            />
+            <button
+              type="button"
+              id="btn-toggle-password-visibility"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+              title="パスワードの表示/非表示"
+              aria-label="パスワードの表示切り替え"
+            >
+              <svg id="icon-eye-open" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+              <svg id="icon-eye-closed" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+              </svg>
+            </button>
+          </div>
+          <p id="password-error-msg" class="hidden mt-2 text-xs font-bold text-red-600 flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>パスワードが正しくありません。再度入力してください。</span>
+          </p>
+        </div>
+
+        <div class="pt-1 flex items-center gap-2.5">
+          <button
+            type="button"
+            id="btn-password-exit"
+            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 hover:border-red-200 font-bold text-sm transition"
+          >
+            終了
+          </button>
+          <button
+            type="submit"
+            class="flex-1 py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-1.5"
+          >
+            <span>ロック解除</span>
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 起動時モード選択ポップアップモーダル -->
+  <div id="startup-mode-modal" class="no-print fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden transform transition-all">
+      <!-- ヘッダー -->
+      <div class="bg-gradient-to-r from-blue-700 to-indigo-800 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">準夜勤シフト管理カレンダー</h2>
+            <p class="text-xs text-blue-100 mt-0.5">操作モードを選択して「確定」を押してください</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- モード選択エリア -->
+      <div class="p-6 space-y-3">
+        <!-- 閲覧のみ -->
+        <label id="card-mode-readonly" class="flex items-start gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="readonly" checked class="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900 text-base">閲覧のみ</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">入力ロック</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              シフト表の確認やPDF出力・印刷のみ行います。誤操作による変更を防ぐため、シフトの入力や編集はできません。
+            </p>
+          </div>
+        </label>
+
+        <!-- 編集 -->
+        <label id="card-mode-edit" class="flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="edit" class="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900 text-base">編集</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">入力可能</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              セルをクリックして担当者の入力・変更、時間帯の編集、社員リストの管理などすべての編集操作が可能です。
+            </p>
+          </div>
+        </label>
+      </div>
+
+      <!-- フッターボタン（終了・確定） -->
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <button type="button" id="btn-startup-exit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 hover:border-red-300 font-bold text-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span>終了</span>
+        </button>
+
+        <button type="button" id="btn-startup-confirm" class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+          <span>確定してシフト表へ進む</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トップナビゲーション / コントロールバー (印刷時非表示) -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- アプリタイトル ＆ 現在のモードバッジ -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">準夜勤シフト管理カレンダー</h1>
+            <span id="current-mode-badge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-700">
+              閲覧のみ
+            </span>
+          </div>
+          <p id="header-subtitle" class="text-xs text-slate-500 hidden sm:block">現在「閲覧のみ」モードです（シフトの入力・変更はできません）</p>
+        </div>
+      </div>
+
+      <!-- 年度・月切り替えコントロール -->
+      <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="btn-prev-month" title="前月へ" class="p-2 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <select id="select-year" aria-label="年度選択" class="bg-white border border-slate-300 text-slate-800 font-bold text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <!-- JSで2025〜2032を生成 -->
+        </select>
+
+        <select id="select-month" aria-label="月選択" class="bg-white border border-slate-300 text-slate-800 font-bold text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <!-- JSで1月〜12月を生成 -->
+        </select>
+
+        <button id="btn-next-month" title="翌月へ" class="p-2 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- アクションボタン群 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 戻るボタン（最初のポップアップへ戻る） -->
+        <button id="btn-back-to-mode" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 font-bold text-xs sm:text-sm transition" title="最初のモード選択画面へ戻ります">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>戻る</span>
+        </button>
+
+        <!-- 社員リスト管理（編集モード時のみ有効） -->
+        <button id="btn-open-staff-modal" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-semibold text-xs sm:text-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>社員リスト管理</span>
+          <span id="staff-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-emerald-600 text-white text-xs rounded-full">8</span>
+        </button>
+
+        <!-- 初期化ボタン（当月のシフトに入っている社員をすべて空欄にする） -->
+        <button id="btn-reset-month" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300 font-medium text-xs sm:text-sm transition" title="この月のシフトに入っている社員をすべて空欄にします">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>初期化</span>
+        </button>
+
+        <!-- PDF出力（印刷ダイアログ） -->
+        <button id="btn-print-pdf" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-semibold text-xs sm:text-sm shadow-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>PDF出力（印刷）</span>
+        </button>
+
+        <!-- PDF直接保存ボタン -->
+        <button id="btn-download-pdf" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold text-xs sm:text-sm transition" title="PDFファイルを直接ダウンロードします">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="hidden sm:inline">PDF保存</span>
+        </button>
+
+        <!-- 終了ボタン（アプリを閉じてブラウザのホーム画面へ戻る） -->
+        <button id="btn-app-exit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white font-bold text-xs sm:text-sm transition" title="アプリを閉じてブラウザのホーム画面へ戻ります">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span>終了</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 月タブクイックバー (1月〜12月) -->
+    <div class="bg-slate-50 border-t border-slate-200 px-3 sm:px-6 py-1.5 overflow-x-auto">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
+        <div id="month-tabs" class="flex items-center gap-1">
+          <!-- JSで1月〜12月タブを生成 -->
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-500 shrink-0">
+          <button id="btn-export-json" class="hover:text-blue-600 underline">データ保存(JSON)</button>
+          <span class="edit-only-control">|</span>
+          <label id="label-import-json" class="edit-only-control hover:text-blue-600 underline cursor-pointer">
+            復元(JSON)
+            <input type="file" id="input-import-json" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ（A4横向き印刷対象エリア） -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-2 sm:px-6 py-4">
+    <div id="print-area" class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-5">
+      
+      <!-- シフト表ヘッダー（印刷時にも表示されるタイトル行） -->
+      <div class="print-compact-header flex flex-wrap items-end justify-between border-b-2 border-slate-800 pb-2 mb-3 gap-2">
+        <div class="flex items-baseline gap-3">
+          <h2 id="calendar-heading" class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            2027年 1月 準夜勤シフト表
+          </h2>
+          <span id="calendar-period-sub" class="text-xs sm:text-sm text-slate-500 font-medium">
+            （月曜始まり / 時間枠: 21～1・21～2・21～7）
+          </span>
+        </div>
+        <div class="flex items-center gap-3 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-sm bg-blue-100 border border-blue-400 inline-block"></span>土曜
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-400 inline-block"></span>日曜・祝日
+          </span>
+          <span class="no-print text-slate-400">|</span>
+          <span id="table-mode-hint" class="no-print text-slate-600 font-medium">※閲覧のみモード（入力不可）</span>
+        </div>
+      </div>
+
+      <!-- カレンダーグリッドテーブル（横スクロール対応） -->
+      <div class="overflow-x-auto">
+        <table class="shift-grid-table min-w-[860px]" id="shift-table">
+          <colgroup>
+            <!-- 7曜日 × 2サブカラム（時間: 5.8% + 氏名: 8.485% = 各曜日 14.285%）で14列を厳密固定 -->
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+          </colgroup>
+          <thead>
+            <tr class="text-center text-xs sm:text-sm font-bold">
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">月</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">火</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">水</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">木</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">金</th>
+              <th colspan="2" class="py-2 bg-blue-100 text-blue-800">土</th>
+              <th colspan="2" class="py-2 bg-red-100 text-red-800">日</th>
+            </tr>
+          </thead>
+          <tbody id="calendar-body">
+            <!-- JSで週ごとの行を動的生成 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- スタッフ別出勤回数・勤務時間サマリー（自動集計） -->
+      <div class="print-summary-box mt-4 pt-3 border-t border-slate-200 bg-slate-50/70 rounded-lg p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h3 class="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <span id="summary-title">2027年 1月 スタッフ別出勤回数・勤務時間集計（当月日付分）</span>
+          </h3>
+          <span class="text-[11px] text-slate-500">※複数名表記（例: 多田・中野）は各個人にも自動加算されます</span>
+        </div>
+        <div id="staff-summary-list" class="flex flex-wrap gap-2">
+          <!-- JSで集計バッジを表示 -->
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- セルクリック時の「社員選択ポップアップ」 -->
+  <div id="staff-picker-popover" class="no-print hidden fixed z-50 w-72 sm:w-80 bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden transition-opacity duration-150">
+    <div class="bg-slate-800 text-white px-3.5 py-2.5 flex items-center justify-between">
+      <div>
+        <div id="popover-date-label" class="text-xs font-bold text-blue-200">2027年1月1日（金）</div>
+        <div id="popover-slot-label" class="text-sm font-bold">時間帯: 21～7 の担当者を選択</div>
+      </div>
+      <button id="btn-close-popover" class="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition" aria-label="閉じる">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-3">
+      <!-- 登録社員ボタン一覧 -->
+      <div class="text-[11px] font-semibold text-slate-500 mb-1.5">社員リストから選択（ワンクリック入力）</div>
+      <div id="popover-staff-buttons" class="grid grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-0.5">
+        <!-- JSでボタン生成 -->
+      </div>
+
+      <!-- クリア（空欄）ボタン -->
+      <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2">
+        <button id="btn-clear-slot" class="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 hover:border-red-200 text-xs font-semibold transition flex items-center justify-center gap-1">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>空欄にする（クリア）</span>
+        </button>
+      </div>
+
+      <!-- その場で新規社員を追加して入力 -->
+      <form id="form-quick-add-staff" class="mt-2.5 pt-2.5 border-t border-slate-200">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">＋ 新しい社員を追加してそのまま入力</label>
+        <div class="flex gap-1.5">
+          <input type="text" id="input-quick-staff-name" placeholder="例: 好川 / 山下" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button type="submit" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shrink-0 transition">
+            追加・入力
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 時間帯ラベル編集用ミニポップアップ -->
+  <div id="time-edit-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-xs overflow-hidden">
+      <div class="px-4 py-3 bg-slate-800 text-white font-bold text-sm flex justify-between items-center">
+        <span>勤務時間帯の編集</span>
+        <button id="btn-close-time-modal" class="text-slate-300 hover:text-white">&times;</button>
+      </div>
+      <form id="form-edit-time" class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">時間帯表記（例: 21～1, 21～2, 21～7, 22～6）</label>
+          <input type="text" id="input-edit-time" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500" required />
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～1">21～1</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～2">21～2</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～7">21～7</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="22～7">22～7</button>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-time-modal" class="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
+          <button type="submit" class="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 社員リスト管理モーダル -->
+  <div id="staff-manage-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <h3 class="font-bold text-base">社員リスト管理（追加・並び替え・削除）</h3>
+        </div>
+        <button id="btn-close-staff-modal" class="p-1 rounded-lg hover:bg-white/20 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 新規社員追加フォーム -->
+      <form id="form-add-staff-modal" class="p-4 bg-slate-50 border-b border-slate-200">
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">新しいスタッフを追加</label>
+        <div class="flex flex-wrap sm:flex-nowrap gap-2">
+          <input type="text" id="input-new-staff-name" placeholder="氏名を入力（例: 好川、山下、佐藤・鈴木）" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white" required />
+          <select id="select-new-staff-color" class="px-2.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="blue">ブルー</option>
+            <option value="emerald">グリーン</option>
+            <option value="amber">オレンジ</option>
+            <option value="purple">パープル</option>
+            <option value="rose">ローズ</option>
+            <option value="cyan">シアン</option>
+            <option value="indigo">インディゴ</option>
+            <option value="slate">グレー</option>
+          </select>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-xs transition shrink-0">
+            ＋ 追加
+          </button>
+        </div>
+      </form>
+
+      <!-- 登録済み社員リスト -->
+      <div class="p-4 overflow-y-auto flex-1 space-y-2" id="modal-staff-list">
+        <!-- JSで一覧描画 -->
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button id="btn-reset-default-staff" class="text-xs text-slate-500 hover:text-red-600 underline">
+          初期社員リスト(8名)に戻す
+        </button>
+        <button id="btn-done-staff-modal" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold rounded-lg transition">
+          完了して閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認ダイアログ（confirm()の代替カスタムモーダル） -->
+  <div id="custom-confirm-modal" class="no-print hidden fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="p-5">
+        <h4 id="confirm-title" class="text-base font-bold text-slate-800 mb-2">確認</h4>
+        <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-confirm-cancel" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">キャンセル</button>
+        <button id="btn-confirm-ok" class="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * 準夜勤シフト管理カレンダー アプリケーションロジック
+     * 起動時パスワード認証（2357）＋モード選択＋既存データ完全保持対応版
+     */
+
+    // =========================================================================
+    // 1. 定数・初期データ定義（既存のストレージキーを維持して入力済みデータを保持）
+    // =========================================================================
+    const APP_PASSWORD = '2357';
+    const STORAGE_KEY_SHIFTS = 'night_shift_calendar_data_v1';
+    const STORAGE_KEY_STAFF  = 'night_shift_staff_list_v1';
+    const STORAGE_KEY_LAST_YM = 'night_shift_last_ym_v1';
+
+    // バッジカラー定義（視認性の高い淡色背景＋濃色テキスト）
+    const COLOR_PALETTE = {
+      blue:    { label: 'ブルー',     bg: 'bg-blue-50',    text: 'text-blue-900',    border: 'border-blue-200',    dot: '#3b82f6' },
+      emerald: { label: 'グリーン',   bg: 'bg-emerald-50', text: 'text-emerald-900', border: 'border-emerald-200', dot: '#10b981' },
+      amber:   { label: 'オレンジ',   bg: 'bg-amber-50',   text: 'text-amber-900',   border: 'border-amber-200',   dot: '#f59e0b' },
+      purple:  { label: 'パープル',   bg: 'bg-purple-50',  text: 'text-purple-900',  border: 'border-purple-200',  dot: '#8b5cf6' },
+      rose:    { label: 'ローズ',     bg: 'bg-rose-50',    text: 'text-rose-900',    border: 'border-rose-200',    dot: '#f43f5e' },
+      cyan:    { label: 'シアン',     bg: 'bg-cyan-50',    text: 'text-cyan-900',    border: 'border-cyan-200',    dot: '#06b6d4' },
+      indigo:  { label: 'インディゴ', bg: 'bg-indigo-50',  text: 'text-indigo-900',  border: 'border-indigo-200',  dot: '#6366f1' },
+      slate:   { label: 'グレー',     bg: 'bg-slate-100',  text: 'text-slate-800',   border: 'border-slate-300',   dot: '#64748b' }
+    };
+    const COLOR_KEYS = Object.keys(COLOR_PALETTE);
+
+    // 初期8名
+    const DEFAULT_STAFF_LIST = [
+      { id: 'stf_1', name: '高田',       color: 'blue' },
+      { id: 'stf_2', name: '津村',       color: 'emerald' },
+      { id: 'stf_3', name: '佐野',       color: 'amber' },
+      { id: 'stf_4', name: '中野',       color: 'purple' },
+      { id: 'stf_5', name: '永井',       color: 'cyan' },
+      { id: 'stf_6', name: '田中',       color: 'rose' },
+      { id: 'stf_7', name: '多田・中野', color: 'indigo' },
+      { id: 'stf_8', name: '多田・佐野', color: 'slate' }
+    ];
+
+    // 日本の祝日データ（2026〜2030年対応）
+    const JAPAN_HOLIDAYS = {
+      // 2026年
+      '2026-01-01': '元日',
+      '2026-01-12': '成人の日',
+      '2026-02-11': '建国記念の日',
+      '2026-02-23': '天皇誕生日',
+      '2026-03-20': '春分の日',
+      '2026-04-29': '昭和の日',
+      '2026-05-03': '憲法記念日',
+      '2026-05-04': 'みどりの日',
+      '2026-05-05': 'こどもの日',
+      '2026-05-06': '振替休日',
+      '2026-07-20': '海の日',
+      '2026-08-11': '山の日',
+      '2026-09-21': '敬老の日',
+      '2026-09-22': '国民の休日',
+      '2026-09-23': '秋分の日',
+      '2026-10-12': 'スポーツの日',
+      '2026-11-03': '文化の日',
+      '2026-11-23': '勤労感謝の日',
+
+      // 2027年
+      '2027-01-01': '元日',
+      '2027-01-11': '成人の日',
+      '2027-02-11': '建国記念の日',
+      '2027-02-23': '天皇誕生日',
+      '2027-03-21': '春分の日',
+      '2027-03-22': '振替休日',
+      '2027-04-29': '昭和の日',
+      '2027-05-03': '憲法記念日',
+      '2027-05-04': 'みどりの日',
+      '2027-05-05': 'こどもの日',
+      '2027-07-19': '海の日',
+      '2027-08-11': '山の日',
+      '2027-09-20': '敬老の日',
+      '2027-09-23': '秋分の日',
+      '2027-10-11': 'スポーツの日',
+      '2027-11-03': '文化の日',
+      '2027-11-23': '勤労感謝の日',
+
+      // 2028年
+      '2028-01-01': '元日',
+      '2028-01-10': '成人の日',
+      '2028-02-11': '建国記念の日',
+      '2028-02-23': '天皇誕生日',
+      '2028-03-20': '春分の日',
+      '2028-04-29': '昭和の日',
+      '2028-05-03': '憲法記念日',
+      '2028-05-04': 'みどりの日',
+      '2028-05-05': 'こどもの日',
+      '2028-07-17': '海の日',
+      '2028-08-11': '山の日',
+      '2028-09-18': '敬老の日',
+      '2028-09-22': '秋分の日',
+      '2028-10-09': 'スポーツの日',
+      '2028-11-03': '文化の日',
+      '2028-11-23': '勤労感謝の日',
+
+      // 2029年
+      '2029-01-01': '元日',
+      '2029-01-08': '成人の日',
+      '2029-02-11': '建国記念の日',
+      '2029-02-12': '振替休日',
+      '2029-02-23': '天皇誕生日',
+      '2029-03-20': '春分の日',
+      '2029-04-29': '昭和の日',
+      '2029-04-30': '振替休日',
+      '2029-05-03': '憲法記念日',
+      '2029-05-04': 'みどりの日',
+      '2029-05-05': 'こどもの日',
+      '2029-07-16': '海の日',
+      '2029-08-11': '山の日',
+      '2029-09-17': '敬老の日',
+      '2029-09-23': '秋分の日',
+      '2029-09-24': '振替休日',
+      '2029-10-08': 'スポーツの日',
+      '2029-11-03': '文化の日',
+      '2029-11-23': '勤労感謝の日',
+
+      // 2030年
+      '2030-01-01': '元日',
+      '2030-01-14': '成人の日',
+      '2030-02-11': '建国記念の日',
+      '2030-02-23': '天皇誕生日',
+      '2030-03-20': '春分の日',
+      '2030-04-29': '昭和の日',
+      '2030-05-03': '憲法記念日',
+      '2030-05-04': 'みどりの日',
+      '2030-05-05': 'こどもの日',
+      '2030-05-06': '振替休日',
+      '2030-07-15': '海の日',
+      '2030-08-11': '山の日',
+      '2030-08-12': '振替休日',
+      '2030-09-16': '敬老の日',
+      '2030-09-23': '秋分の日',
+      '2030-10-14': 'スポーツの日',
+      '2030-11-03': '文化の日',
+      '2030-11-04': '振替休日',
+      '2030-11-23': '勤労感謝の日'
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態管理
+    // =========================================================================
+    let currentYear = 2027;
+    let currentMonth = 1; // 1 〜 12
+    let appMode = 'readonly'; // 'readonly'（閲覧のみ） | 'edit'（編集）
+    let isUnlocked = false;
+    let staffList = [];
+    let shiftStore = {};
+
+    // 現在ポップアップで編集中のターゲット
+    let activeTarget = null;
+    let activeTimeTarget = null;
+
+    // =========================================================================
+    // 3. パスワード認証・ユーティリティ・モード制御関数
+    // =========================================================================
+
+    function initPasswordLock() {
+      const lockModal = document.getElementById('password-lock-modal');
+      const card = document.getElementById('password-card');
+      const form = document.getElementById('form-password-unlock');
+      const input = document.getElementById('input-app-password');
+      const errorMsg = document.getElementById('password-error-msg');
+      const toggleBtn = document.getElementById('btn-toggle-password-visibility');
+      const eyeOpen = document.getElementById('icon-eye-open');
+      const eyeClosed = document.getElementById('icon-eye-closed');
+      const exitBtn = document.getElementById('btn-password-exit');
+
+      // 入力時にエラー表示をリセット
+      input.addEventListener('input', () => {
+        errorMsg.classList.add('hidden');
+        input.classList.remove('border-red-500', 'bg-red-50');
+      });
+
+      // 表示・非表示切り替え
+      toggleBtn.addEventListener('click', () => {
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        eyeOpen.classList.toggle('hidden', isPassword);
+        eyeClosed.classList.toggle('hidden', !isPassword);
+        input.focus();
+      });
+
+      // 終了ボタン
+      exitBtn.addEventListener('click', exitApplication);
+
+      // パスワード送信処理
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = input.value.trim();
+        if (entered === APP_PASSWORD) {
+          isUnlocked = true;
+          lockModal.classList.add('hidden');
+          showToast('パスワードを確認しました', 'success');
+        } else {
+          errorMsg.classList.remove('hidden');
+          input.classList.add('border-red-500', 'bg-red-50');
+          card.classList.remove('animate-shake');
+          void card.offsetWidth; // リフローしてアニメーション再実行
+          card.classList.add('animate-shake');
+          input.select();
+        }
+      });
+
+      // 初期フォーカス
+      setTimeout(() => input.focus(), 50);
+    }
+
+    function formatDateKey(year, month, day) {
+      const m = String(month).padStart(2, '0');
+      const d = String(day).padStart(2, '0');
+      return `${year}-${m}-${d}`;
+    }
+
+    function getDefaultSlotsForDayOfWeek(dayOfWeek) {
+      if (dayOfWeek >= 1 && dayOfWeek <= 4) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '津村' },
+          { time: '21～7', staff: '高田' }
+        ];
+      } else if (dayOfWeek === 5) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '田中' }
+        ];
+      } else if (dayOfWeek === 6) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '高田' }
+        ];
+      } else {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '田中' }
+        ];
+      }
+    }
+
+    function getSlotsForDate(dateObj) {
+      const key = formatDateKey(dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
+      if (!shiftStore[key]) {
+        shiftStore[key] = getDefaultSlotsForDayOfWeek(dateObj.getDay());
+      }
+      return shiftStore[key];
+    }
+
+    function calcHoursFromTimeStr(timeStr) {
+      if (!timeStr) return 0;
+      const normalized = timeStr.replace(/[~〜\-−]/g, '～');
+      const parts = normalized.split('～');
+      if (parts.length !== 2) return 0;
+      const start = parseFloat(parts[0]);
+      const end = parseFloat(parts[1]);
+      if (isNaN(start) || isNaN(end)) return 0;
+      return end < start ? (24 - start + end) : (end - start);
+    }
+
+    function getStaffColorConfig(staffName) {
+      if (!staffName) return null;
+      const found = staffList.find(s => s.name === staffName);
+      if (found && COLOR_PALETTE[found.color]) {
+        return COLOR_PALETTE[found.color];
+      }
+      let hash = 0;
+      for (let i = 0; i < staffName.length; i++) {
+        hash = staffName.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const key = COLOR_KEYS[Math.abs(hash) % COLOR_KEYS.length];
+      return COLOR_PALETTE[key];
+    }
+
+    /**
+     * 現在開いている・編集している年度と月をローカルストレージに保存する
+     */
+    function saveLastYearMonth() {
+      try {
+        localStorage.setItem(STORAGE_KEY_LAST_YM, JSON.stringify({
+          year: currentYear,
+          month: currentMonth
+        }));
+      } catch (e) {
+        console.error('最終表示年月保存エラー:', e);
+      }
+    }
+
+    /**
+     * 入力済みの既存データをローカルストレージからそのまま読み込む
+     */
+    function loadFromStorage() {
+      try {
+        const savedLastYM = localStorage.getItem(STORAGE_KEY_LAST_YM);
+        if (savedLastYM) {
+          const parsedYM = JSON.parse(savedLastYM);
+          if (parsedYM && typeof parsedYM.year === 'number' && typeof parsedYM.month === 'number') {
+            if (parsedYM.year >= 2025 && parsedYM.year <= 2032 && parsedYM.month >= 1 && parsedYM.month <= 12) {
+              currentYear = parsedYM.year;
+              currentMonth = parsedYM.month;
+            }
+          }
+        }
+
+        const savedStaff = localStorage.getItem(STORAGE_KEY_STAFF);
+        if (savedStaff) {
+          const parsed = JSON.parse(savedStaff);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            staffList = parsed;
+          } else {
+            staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+          }
+        } else {
+          staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+        }
+
+        const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
+        if (savedShifts) {
+          shiftStore = JSON.parse(savedShifts) || {};
+        }
+      } catch (e) {
+        console.error('ストレージ読み込みエラー:', e);
+        staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+        shiftStore = {};
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_STAFF, JSON.stringify(staffList));
+        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shiftStore));
+        saveLastYearMonth();
+      } catch (e) {
+        console.error('ストレージ保存エラー:', e);
+        showToast('ブラウザへの保存に失敗しました', 'error');
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+      toast.className = `${bgClass} text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    function showConfirmDialog(title, message, onConfirm) {
+      const modal = document.getElementById('custom-confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+
+      const btnOk = document.getElementById('btn-confirm-ok');
+      const btnCancel = document.getElementById('btn-confirm-cancel');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        btnOk.removeEventListener('click', handleOk);
+        btnCancel.removeEventListener('click', handleCancel);
+      };
+
+      const handleOk = () => {
+        cleanup();
+        onConfirm();
+      };
+      const handleCancel = () => cleanup();
+
+      btnOk.addEventListener('click', handleOk);
+      btnCancel.addEventListener('click', handleCancel);
+    }
+
+    /**
+     * アプリの動作モード（「閲覧のみ」または「編集」）をUI全体に適用する
+     */
+    function applyAppMode(mode) {
+      appMode = mode;
+      const isReadonly = (mode === 'readonly');
+
+      const modeBadge = document.getElementById('current-mode-badge');
+      const headerSubtitle = document.getElementById('header-subtitle');
+      const tableModeHint = document.getElementById('table-mode-hint');
+      const editControls = document.querySelectorAll('.edit-only-control');
+
+      if (isReadonly) {
+        document.body.classList.add('mode-readonly');
+        modeBadge.textContent = '閲覧のみ';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-700 border border-slate-300';
+        headerSubtitle.textContent = '現在「閲覧のみ」モードです（シフトの入力・変更はできません）';
+        tableModeHint.textContent = '※閲覧のみモード（入力不可）';
+        tableModeHint.className = 'no-print text-slate-500 font-semibold';
+
+        editControls.forEach(el => el.classList.add('hidden'));
+      } else {
+        document.body.classList.remove('mode-readonly');
+        modeBadge.textContent = '編集モード';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+        headerSubtitle.textContent = 'セルをクリックして社員リストから簡単シフト入力・PDF出力';
+        tableModeHint.textContent = '※氏名枠クリックで社員リストから入力';
+        tableModeHint.className = 'no-print text-blue-600 font-medium';
+
+        editControls.forEach(el => el.classList.remove('hidden'));
+      }
+
+      closePopover();
+      closeTimeEditModal();
+      closeStaffManageModal();
+      renderCalendar();
+    }
+
+    /**
+     * 起動時モード選択ポップアップを開く（「戻る」ボタン押下時など）
+     */
+    function openStartupModeModal() {
+      closePopover();
+      closeTimeEditModal();
+      closeStaffManageModal();
+
+      const radio = document.querySelector(`input[name="app-mode"][value="${appMode}"]`);
+      if (radio) radio.checked = true;
+      updateStartupRadioCardStyles();
+
+      document.getElementById('startup-mode-modal').classList.remove('hidden');
+    }
+
+    /**
+     * 起動時モード選択カードの選択スタイル更新
+     */
+    function updateStartupRadioCardStyles() {
+      const selectedVal = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
+      const cardReadonly = document.getElementById('card-mode-readonly');
+      const cardEdit = document.getElementById('card-mode-edit');
+
+      if (selectedVal === 'readonly') {
+        cardReadonly.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+      } else {
+        cardReadonly.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-emerald-600 bg-emerald-50/70 cursor-pointer transition select-none';
+      }
+    }
+
+    /**
+     * アプリを終了してブラウザのホーム画面・前のページへ戻る
+     */
+    function exitApplication() {
+      saveLastYearMonth();
+      showConfirmDialog(
+        'アプリの終了',
+        'シフト管理カレンダーを終了して、ブラウザのホーム画面へ戻りますか？',
+        () => {
+          saveLastYearMonth();
+          try {
+            window.close();
+          } catch (e) {}
+
+          try {
+            if (typeof window.home === 'function') {
+              window.home();
+              return;
+            }
+          } catch (e) {}
+
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            window.location.href = 'about:blank';
+          }
+        }
+      );
+    }
+
+    // =========================================================================
+    // 4. カレンダー生成・描画ロジック
+    // =========================================================================
+
+    function buildMonthWeeks(year, month) {
+      const firstDay = new Date(year, month - 1, 1);
+      const lastDay = new Date(year, month, 0);
+
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const startDate = new Date(year, month - 1, 1 - startOffset);
+
+      const endOffset = (7 - ((lastDay.getDay() + 6) % 7) - 1);
+      const endDate = new Date(year, month - 1, lastDay.getDate() + endOffset);
+
+      const weeks = [];
+      let current = new Date(startDate);
+
+      while (current <= endDate) {
+        const week = [];
+        for (let i = 0; i < 7; i++) {
+          week.push(new Date(current));
+          current.setDate(current.getDate() + 1);
+        }
+        weeks.push(week);
+      }
+      return weeks;
+    }
+
+    function renderCalendar() {
+      closePopover();
+      saveLastYearMonth();
+
+      document.getElementById('calendar-heading').textContent = `${currentYear}年 ${currentMonth}月 準夜勤シフト表`;
+      document.getElementById('summary-title').textContent = `${currentYear}年 ${currentMonth}月 スタッフ別出勤回数・勤務時間集計（当月日付分）`;
+      document.getElementById('select-year').value = String(currentYear);
+      document.getElementById('select-month').value = String(currentMonth);
+      document.getElementById('staff-count-badge').textContent = staffList.length;
+
+      document.querySelectorAll('.month-tab-btn').forEach(btn => {
+        const m = Number(btn.dataset.month);
+        if (m === currentMonth) {
+          btn.className = 'month-tab-btn px-2.5 py-1 rounded-md text-xs font-bold bg-blue-600 text-white shadow-xs transition';
+        } else {
+          btn.className = 'month-tab-btn px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-200 transition';
+        }
+      });
+
+      const tbody = document.getElementById('calendar-body');
+      tbody.innerHTML = '';
+
+      const weeks = buildMonthWeeks(currentYear, currentMonth);
+      const isReadonly = (appMode === 'readonly');
+
+      weeks.forEach((weekDays) => {
+        // 1. 日付・祝日ヘッダー行
+        const dateRow = document.createElement('tr');
+        dateRow.className = 'week-top-border';
+
+        weekDays.forEach((d, colIdx) => {
+          const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+          const dateKey = formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+          const holidayName = JAPAN_HOLIDAYS[dateKey] || '';
+          const isSat = colIdx === 5;
+          const isSun = colIdx === 6;
+
+          const th = document.createElement('td');
+          th.colSpan = 2;
+
+          let bgClass = 'bg-slate-50';
+          let textClass = 'text-slate-800';
+
+          if (!isCurrentMonth) {
+            bgClass = 'bg-slate-100/80';
+            textClass = 'text-slate-400';
+          } else if (isSun || holidayName) {
+            bgClass = 'bg-red-50';
+            textClass = 'text-red-700';
+          } else if (isSat) {
+            bgClass = 'bg-blue-50';
+            textClass = 'text-blue-700';
+          }
+
+          th.className = `date-header-cell px-1.5 py-1 overflow-hidden ${bgClass} ${textClass}`;
+
+          const showMonthPrefix = (!isCurrentMonth && (d.getDate() === 1 || d.getDate() >= 25)) || (isCurrentMonth && d.getDate() === 1 && weekDays[0].getDate() !== 1);
+          const dateLabel = showMonthPrefix ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getDate()}`;
+
+          th.innerHTML = `
+            <div class="flex items-center justify-between gap-1 min-w-0">
+              <span class="font-bold text-xs sm:text-sm shrink-0">${dateLabel}</span>
+              ${holidayName ? `<span class="text-[10px] font-bold px-1 rounded ${isCurrentMonth ? 'bg-red-100 text-red-700' : 'text-slate-400'} truncate" title="${holidayName}">${holidayName}</span>` : ''}
+            </div>
+          `;
+          dateRow.appendChild(th);
+        });
+
+        tbody.appendChild(dateRow);
+
+        // 1.5 週ごとのサブヘッダー行（時間 | 氏名 × 7曜日）
+        const subHeaderRow = document.createElement('tr');
+        subHeaderRow.className = 'text-center text-[10px] sm:text-[11px] font-semibold border-b border-slate-300';
+        weekDays.forEach((d) => {
+          const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+          const subBg = isCurrentMonth ? 'bg-slate-100/80 text-slate-600' : 'bg-slate-100/50 text-slate-400';
+
+          const timeSubTh = document.createElement('td');
+          timeSubTh.className = `py-0.5 px-0.5 ${subBg}`;
+          timeSubTh.textContent = '時間';
+
+          const staffSubTh = document.createElement('td');
+          staffSubTh.className = `py-0.5 px-0.5 ${subBg}`;
+          staffSubTh.textContent = '氏名';
+
+          subHeaderRow.appendChild(timeSubTh);
+          subHeaderRow.appendChild(staffSubTh);
+        });
+        tbody.appendChild(subHeaderRow);
+
+        // 2. シフト3段行
+        for (let slotIdx = 0; slotIdx < 3; slotIdx++) {
+          const slotRow = document.createElement('tr');
+          slotRow.className = slotIdx === 2 ? 'slot-row week-bottom-border' : 'slot-row';
+
+          weekDays.forEach((d) => {
+            const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+            const dateKey = formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+            const slots = getSlotsForDate(d);
+            const slot = slots[slotIdx] || { time: '', staff: '' };
+
+            // 時間帯セル
+            const timeTd = document.createElement('td');
+            timeTd.className = `time-cell px-1 py-1 text-center text-[11px] sm:text-xs font-medium whitespace-nowrap select-none overflow-hidden ${
+              isCurrentMonth ? 'bg-white text-slate-600' : 'bg-slate-100/70 text-slate-400'
+            }`;
+            timeTd.textContent = slot.time;
+            if (!isReadonly) {
+              timeTd.title = 'クリックで時間帯を編集';
+              timeTd.addEventListener('click', () => openTimeEditModal(dateKey, slotIdx, slot.time));
+            } else {
+              timeTd.title = '閲覧のみモード（編集不可）';
+            }
+
+            // 氏名セル
+            const staffTd = document.createElement('td');
+            const colorCfg = getStaffColorConfig(slot.staff);
+
+            let cellBg = isCurrentMonth ? 'bg-white' : 'bg-slate-100/70';
+            let cellText = isCurrentMonth ? 'text-slate-900' : 'text-slate-400';
+
+            if (slot.staff && colorCfg) {
+              if (isCurrentMonth) {
+                cellBg = colorCfg.bg;
+                cellText = colorCfg.text;
+              } else {
+                cellBg = 'bg-slate-100';
+                cellText = 'text-slate-500';
+              }
+            }
+
+            staffTd.className = `staff-cell px-1.5 py-1 text-center text-xs sm:text-sm font-bold truncate select-none ${cellBg} ${cellText}`;
+            staffTd.textContent = slot.staff || '';
+            staffTd.dataset.dateKey = dateKey;
+            staffTd.dataset.slotIndex = String(slotIdx);
+
+            if (!isReadonly) {
+              staffTd.title = slot.staff ? `${slot.staff}（クリックで変更）` : 'クリックで担当者を選択';
+              staffTd.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openStaffPopover(d, dateKey, slotIdx, staffTd);
+              });
+            } else {
+              staffTd.title = slot.staff ? `${slot.staff}（閲覧のみ）` : '閲覧のみモード（入力不可）';
+            }
+
+            slotRow.appendChild(timeTd);
+            slotRow.appendChild(staffTd);
+          });
+
+          tbody.appendChild(slotRow);
+        }
+      });
+
+      renderSummary();
+    }
+
+    function renderSummary() {
+      const summaryContainer = document.getElementById('staff-summary-list');
+      summaryContainer.innerHTML = '';
+
+      const lastDay = new Date(currentYear, currentMonth, 0).getDate();
+      const statsMap = {};
+
+      staffList.forEach(s => {
+        statsMap[s.name] = { count: 0, hours: 0, isRegistered: true };
+      });
+
+      for (let day = 1; day <= lastDay; day++) {
+        const d = new Date(currentYear, currentMonth - 1, day);
+        const slots = getSlotsForDate(d);
+
+        slots.forEach(slot => {
+          const name = (slot.staff || '').trim();
+          if (!name) return;
+          const hrs = calcHoursFromTimeStr(slot.time);
+
+          if (!statsMap[name]) {
+            statsMap[name] = { count: 0, hours: 0, isRegistered: false };
+          }
+          statsMap[name].count += 1;
+          statsMap[name].hours += hrs;
+        });
+      }
+
+      const entries = Object.entries(statsMap).filter(([_, val]) => val.count > 0 || val.isRegistered);
+
+      if (entries.length === 0) {
+        summaryContainer.innerHTML = '<span class="text-xs text-slate-400">出勤データがありません</span>';
+        return;
+      }
+
+      entries.forEach(([name, stat]) => {
+        const colorCfg = getStaffColorConfig(name) || COLOR_PALETTE.slate;
+        const badge = document.createElement('div');
+        badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`;
+        badge.innerHTML = `
+          <span class="font-bold">${name}</span>
+          <span class="bg-white/80 px-1.5 py-0.2 rounded font-semibold text-slate-700">${stat.count}回</span>
+          <span class="text-[11px] opacity-85">(${stat.hours}h)</span>
+        `;
+        summaryContainer.appendChild(badge);
+      });
+    }
+
+    // =========================================================================
+    // 5. 社員選択ポップアップ操作（編集モード時のみ）
+    // =========================================================================
+
+    function openStaffPopover(dateObj, dateKey, slotIndex, cellEl) {
+      if (appMode === 'readonly') return;
+
+      document.querySelectorAll('.staff-cell.active-target').forEach(el => el.classList.remove('active-target'));
+      cellEl.classList.add('active-target');
+
+      activeTarget = { dateObj, dateKey, slotIndex, cellEl };
+
+      const slots = getSlotsForDate(dateObj);
+      const currentSlot = slots[slotIndex];
+      const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+
+      document.getElementById('popover-date-label').textContent =
+        `${dateObj.getFullYear()}年${dateObj.getMonth() + 1}月${dateObj.getDate()}日（${dayNames[dateObj.getDay()]}）`;
+      document.getElementById('popover-slot-label').textContent =
+        `時間帯: ${currentSlot.time || '未設定'} の担当者を選択`;
+
+      renderPopoverStaffButtons(currentSlot.staff);
+
+      const popover = document.getElementById('staff-picker-popover');
+      popover.classList.remove('hidden');
+
+      const rect = cellEl.getBoundingClientRect();
+      const popRect = popover.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let left = rect.left;
+      let top = rect.bottom + 6;
+
+      if (left + popRect.width > vw - 12) {
+        left = vw - popRect.width - 12;
+      }
+      if (left < 12) left = 12;
+
+      if (top + popRect.height > vh - 12) {
+        top = rect.top - popRect.height - 6;
+      }
+      if (top < 12) top = 12;
+
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+    }
+
+    function renderPopoverStaffButtons(selectedName) {
+      const container = document.getElementById('popover-staff-buttons');
+      container.innerHTML = '';
+
+      staffList.forEach(staff => {
+        const colorCfg = COLOR_PALETTE[staff.color] || COLOR_PALETTE.blue;
+        const isSelected = staff.name === selectedName;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2.5 py-2 rounded-lg text-left text-xs font-bold border transition flex items-center justify-between ${
+          isSelected
+            ? 'ring-2 ring-blue-600 bg-blue-600 text-white border-blue-600'
+            : `${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} hover:brightness-95`
+        }`;
+        btn.innerHTML = `
+          <span class="truncate">${staff.name}</span>
+          ${isSelected ? '<span class="text-[10px]">✓</span>' : ''}
+        `;
+
+        btn.addEventListener('click', () => {
+          applyStaffToActiveSlot(staff.name);
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    function applyStaffToActiveSlot(staffName) {
+      if (appMode === 'readonly' || !activeTarget) return;
+      const { dateObj, dateKey, slotIndex } = activeTarget;
+      const slots = getSlotsForDate(dateObj);
+      slots[slotIndex].staff = staffName;
+      shiftStore[dateKey] = slots;
+
+      saveToStorage();
+      closePopover();
+      renderCalendar();
+    }
+
+    function closePopover() {
+      const popover = document.getElementById('staff-picker-popover');
+      popover.classList.add('hidden');
+      document.querySelectorAll('.staff-cell.active-target').forEach(el => el.classList.remove('active-target'));
+      activeTarget = null;
+    }
+
+    // =========================================================================
+    // 6. 時間帯編集モーダル操作（編集モード時のみ）
+    // =========================================================================
+
+    function openTimeEditModal(dateKey, slotIndex, currentTime) {
+      if (appMode === 'readonly') return;
+      closePopover();
+      activeTimeTarget = { dateKey, slotIndex };
+      const input = document.getElementById('input-edit-time');
+      input.value = currentTime;
+      document.getElementById('time-edit-modal').classList.remove('hidden');
+      input.focus();
+      input.select();
+    }
+
+    function closeTimeEditModal() {
+      document.getElementById('time-edit-modal').classList.add('hidden');
+      activeTimeTarget = null;
+    }
+
+    // =========================================================================
+    // 7. 社員リスト管理モーダル操作（編集モード時のみ）
+    // =========================================================================
+
+    function openStaffManageModal() {
+      if (appMode === 'readonly') return;
+      closePopover();
+      renderModalStaffList();
+      document.getElementById('staff-manage-modal').classList.remove('hidden');
+    }
+
+    function closeStaffManageModal() {
+      document.getElementById('staff-manage-modal').classList.add('hidden');
+      renderCalendar();
+    }
+
+    function renderModalStaffList() {
+      const container = document.getElementById('modal-staff-list');
+      container.innerHTML = '';
+
+      if (staffList.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">社員が登録されていません。上のフォームから追加してください。</p>';
+        return;
+      }
+
+      staffList.forEach((staff, idx) => {
+        const colorCfg = COLOR_PALETTE[staff.color] || COLOR_PALETTE.blue;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition';
+
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <span class="text-xs font-bold text-slate-400 w-5 text-right">${idx + 1}.</span>
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold border ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} truncate">
+              ${staff.name}
+            </span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <select data-idx="${idx}" class="staff-color-select text-xs border border-slate-200 rounded-md px-1.5 py-1 bg-slate-50 text-slate-700" title="表示カラー変更">
+              ${COLOR_KEYS.map(k => `<option value="${k}" ${staff.color === k ? 'selected' : ''}>${COLOR_PALETTE[k].label}</option>`).join('')}
+            </select>
+            <button type="button" data-idx="${idx}" class="btn-move-up p-1.5 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="上へ移動">
+              ▲
+            </button>
+            <button type="button" data-idx="${idx}" class="btn-move-down p-1.5 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30" ${idx === staffList.length - 1 ? 'disabled' : ''} title="下へ移動">
+              ▼
+            </button>
+            <button type="button" data-idx="${idx}" class="btn-delete-staff p-1.5 rounded hover:bg-red-100 text-red-600 font-bold text-xs" title="リストから削除">
+              削除
+            </button>
+          </div>
+        `;
+
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('.staff-color-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const i = Number(e.target.dataset.idx);
+          staffList[i].color = e.target.value;
+          saveToStorage();
+          renderModalStaffList();
+        });
+      });
+
+      container.querySelectorAll('.btn-move-up').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          if (i > 0) {
+            [staffList[i - 1], staffList[i]] = [staffList[i], staffList[i - 1]];
+            saveToStorage();
+            renderModalStaffList();
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-move-down').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          if (i < staffList.length - 1) {
+            [staffList[i], staffList[i + 1]] = [staffList[i + 1], staffList[i]];
+            saveToStorage();
+            renderModalStaffList();
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-delete-staff').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          const targetName = staffList[i].name;
+          staffList.splice(i, 1);
+          saveToStorage();
+          renderModalStaffList();
+          showToast(`「${targetName}」を社員リストから削除しました`, 'info');
+        });
+      });
+    }
+
+    // =========================================================================
+    // 8. PDF出力機能（印刷ダイアログ & 直接PDFダウンロード）
+    // =========================================================================
+
+    function triggerPrintPdf() {
+      closePopover();
+      const prevTitle = document.title;
+      document.title = `${currentYear}年${currentMonth}月_準夜勤シフト表`;
+      window.print();
+      setTimeout(() => {
+        document.title = prevTitle;
+      }, 500);
+    }
+
+    function triggerDirectDownloadPdf() {
+      closePopover();
+      const element = document.getElementById('print-area');
+      if (typeof html2pdf === 'undefined') {
+        triggerPrintPdf();
+        return;
+      }
+
+      showToast('PDFファイルを生成しています...', 'info');
+
+      const opt = {
+        margin:       [6, 6, 6, 6],
+        filename:     `${currentYear}年${String(currentMonth).padStart(2, '0')}月_準夜勤シフト表.pdf`,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, logging: false },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'landscape' }
+      };
+
+      html2pdf().set(opt).from(element).save()
+        .then(() => {
+          showToast('PDFをダウンロードしました！');
+        })
+        .catch((err) => {
+          console.error('PDF生成エラー:', err);
+          showToast('直接保存に失敗したため印刷画面を開きます', 'error');
+          triggerPrintPdf();
+        });
+    }
+
+    // =========================================================================
+    // 9. 初期化 & イベントリスナー登録
+    // =========================================================================
+
+    function initControls() {
+      // --- 起動時モード選択ポップアップのイベント ---
+      document.querySelectorAll('input[name="app-mode"]').forEach(radio => {
+        radio.addEventListener('change', updateStartupRadioCardStyles);
+      });
+
+      // 「確定」ボタン：選択したモードでシフト表画面へ進む
+      document.getElementById('btn-startup-confirm').addEventListener('click', () => {
+        const selectedMode = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
+        document.getElementById('startup-mode-modal').classList.add('hidden');
+        applyAppMode(selectedMode);
+        showToast(
+          selectedMode === 'edit'
+            ? '「編集モード」で開始しました（入力・変更が可能です）'
+            : '「閲覧のみモード」で開始しました（入力不可）',
+          'info'
+        );
+      });
+
+      // ポップアップ画面の「終了」ボタン
+      document.getElementById('btn-startup-exit').addEventListener('click', exitApplication);
+
+      // シフト表画面の「戻る」ボタン（最初のポップアップ画面へ戻る）
+      document.getElementById('btn-back-to-mode').addEventListener('click', openStartupModeModal);
+
+      // シフト表画面の「終了」ボタン（ブラウザのホーム画面へ戻る）
+      document.getElementById('btn-app-exit').addEventListener('click', exitApplication);
+
+      // --- 年度セレクト (2025年 〜 2032年) ---
+      const selectYear = document.getElementById('select-year');
+      for (let y = 2025; y <= 2032; y++) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = `${y}年`;
+        if (y === currentYear) opt.selected = true;
+        selectYear.appendChild(opt);
+      }
+      selectYear.addEventListener('change', (e) => {
+        currentYear = Number(e.target.value);
+        saveLastYearMonth();
+        renderCalendar();
+      });
+
+      // --- 月セレクト (1月 〜 12月) ---
+      const selectMonth = document.getElementById('select-month');
+      const monthTabs = document.getElementById('month-tabs');
+
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m);
+        opt.textContent = `${m}月`;
+        if (m === currentMonth) opt.selected = true;
+        selectMonth.appendChild(opt);
+
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.dataset.month = String(m);
+        tabBtn.textContent = `${m}月`;
+        tabBtn.addEventListener('click', () => {
+          currentMonth = m;
+          saveLastYearMonth();
+          renderCalendar();
+        });
+        monthTabs.appendChild(tabBtn);
+      }
+
+      selectMonth.addEventListener('change', (e) => {
+        currentMonth = Number(e.target.value);
+        saveLastYearMonth();
+        renderCalendar();
+      });
+
+      // 前月・翌月ボタン
+      document.getElementById('btn-prev-month').addEventListener('click', () => {
+        if (currentMonth === 1) {
+          currentYear -= 1;
+          currentMonth = 12;
+        } else {
+          currentMonth -= 1;
+        }
+        saveLastYearMonth();
+        renderCalendar();
+      });
+
+      document.getElementById('btn-next-month').addEventListener('click', () => {
+        if (currentMonth === 12) {
+          currentYear += 1;
+          currentMonth = 1;
+        } else {
+          currentMonth += 1;
+        }
+        saveLastYearMonth();
+        renderCalendar();
+      });
+
+      // 社員リスト管理モーダル開閉
+      document.getElementById('btn-open-staff-modal').addEventListener('click', openStaffManageModal);
+      document.getElementById('btn-close-staff-modal').addEventListener('click', closeStaffManageModal);
+      document.getElementById('btn-done-staff-modal').addEventListener('click', closeStaffManageModal);
+
+      // モーダルからの新規社員追加
+      document.getElementById('form-add-staff-modal').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly') return;
+        const nameInput = document.getElementById('input-new-staff-name');
+        const colorSelect = document.getElementById('select-new-staff-color');
+        const name = nameInput.value.trim();
+        if (!name) return;
+
+        if (staffList.some(s => s.name === name)) {
+          showToast(`「${name}」は既に登録されています`, 'error');
+          return;
+        }
+
+        staffList.push({
+          id: 'stf_' + Date.now(),
+          name,
+          color: colorSelect.value
+        });
+        saveToStorage();
+        nameInput.value = '';
+        renderModalStaffList();
+        showToast(`社員リストに「${name}」を追加しました`);
+      });
+
+      // 初期社員リストに戻す
+      document.getElementById('btn-reset-default-staff').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
+        showConfirmDialog(
+          '社員リストの初期化',
+          '社員リストを初期の8名（高田・津村・佐野・中野・永井・田中・多田・中野・多田・佐野）に戻しますか？',
+          () => {
+            staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+            saveToStorage();
+            renderModalStaffList();
+            showToast('社員リストを初期状態に戻しました');
+          }
+        );
+      });
+
+      // ポップアップ内「空欄にする」ボタン
+      document.getElementById('btn-clear-slot').addEventListener('click', () => {
+        applyStaffToActiveSlot('');
+      });
+
+      // ポップアップ内「その場で追加して入力」フォーム
+      document.getElementById('form-quick-add-staff').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly') return;
+        const input = document.getElementById('input-quick-staff-name');
+        const newName = input.value.trim();
+        if (!newName) return;
+
+        if (!staffList.some(s => s.name === newName)) {
+          const nextColor = COLOR_KEYS[staffList.length % COLOR_KEYS.length];
+          staffList.push({
+            id: 'stf_' + Date.now(),
+            name: newName,
+            color: nextColor
+          });
+          showToast(`「${newName}」を社員リストに追加して入力しました`);
+        }
+        input.value = '';
+        applyStaffToActiveSlot(newName);
+      });
+
+      // ポップアップ閉じるボタン & 外側クリックで閉じる
+      document.getElementById('btn-close-popover').addEventListener('click', closePopover);
+      document.addEventListener('click', (e) => {
+        const popover = document.getElementById('staff-picker-popover');
+        if (!popover.classList.contains('hidden') && !popover.contains(e.target) && !e.target.closest('.staff-cell')) {
+          closePopover();
+        }
+      });
+
+      // 時間帯編集モーダルイベント
+      document.getElementById('btn-close-time-modal').addEventListener('click', closeTimeEditModal);
+      document.getElementById('btn-cancel-time-modal').addEventListener('click', closeTimeEditModal);
+      document.querySelectorAll('.time-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('input-edit-time').value = btn.dataset.val;
+        });
+      });
+      document.getElementById('form-edit-time').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly' || !activeTimeTarget) return;
+        const val = document.getElementById('input-edit-time').value.trim();
+        const { dateKey, slotIndex } = activeTimeTarget;
+        if (shiftStore[dateKey] && shiftStore[dateKey][slotIndex]) {
+          shiftStore[dateKey][slotIndex].time = val;
+          saveToStorage();
+        }
+        closeTimeEditModal();
+        renderCalendar();
+        showToast('時間帯を更新しました');
+      });
+
+      // 初期化ボタン（当月のシフトに入っている社員をすべて空欄にする）
+      document.getElementById('btn-reset-month').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
+        showConfirmDialog(
+          `${currentYear}年${currentMonth}月のシフト初期化`,
+          `${currentYear}年${currentMonth}月のシフトに入っている社員をすべて空欄にしますか？`,
+          () => {
+            const lastDay = new Date(currentYear, currentMonth, 0).getDate();
+            for (let day = 1; day <= lastDay; day++) {
+              const d = new Date(currentYear, currentMonth - 1, day);
+              const key = formatDateKey(currentYear, currentMonth, day);
+              const slots = getSlotsForDate(d);
+              shiftStore[key] = slots.map(slot => ({
+                time: slot.time,
+                staff: ''
+              }));
+            }
+            saveToStorage();
+            renderCalendar();
+            showToast(`${currentYear}年${currentMonth}月のシフトをすべて空欄にしました`);
+          }
+        );
+      });
+
+      // PDF出力ボタン
+      document.getElementById('btn-print-pdf').addEventListener('click', triggerPrintPdf);
+      document.getElementById('btn-download-pdf').addEventListener('click', triggerDirectDownloadPdf);
+
+      // JSONバックアップ保存・復元
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          staffList,
+          shiftStore
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `準夜勤シフトデータ_${currentYear}年${currentMonth}月.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('シフトデータをJSONで保存しました');
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        if (appMode === 'readonly') return;
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (data.staffList && Array.isArray(data.staffList)) {
+              staffList = data.staffList;
+            }
+            if (data.shiftStore && typeof data.shiftStore === 'object') {
+              shiftStore = data.shiftStore;
+            }
+            saveToStorage();
+            renderCalendar();
+            showToast('JSONデータからシフトを復元しました');
+          } catch (err) {
+            showToast('JSONファイルの読み込みに失敗しました', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Escキーでポップアップやモーダルを閉じる（ロック解除後のみ）
+      document.addEventListener('keydown', (e) => {
+        if (!isUnlocked) return;
+        if (e.key === 'Escape') {
+          closePopover();
+          closeTimeEditModal();
+          closeStaffManageModal();
+        }
+      });
+
+      // ブラウザのタブやウィンドウを閉じる直前にも最終年度・月を確実に保存
+      window.addEventListener('beforeunload', () => {
+        saveLastYearMonth();
+      });
+    }
+
+    // アプリ起動
+    window.addEventListener('DOMContentLoaded', () => {
+      initPasswordLock();
+      loadFromStorage();
+      initControls();
+      applyAppMode('readonly');
+      updateStartupRadioCardStyles();
+    });
+  </script>
+</body>
+</html>
