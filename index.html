@@ -68,7 +68,7 @@
       cursor: default;
     }
 
-    /* パスワード誤入力時のシェイクアニメーション */
+    /* パスワード入力エラー時のシェイクアニメーション */
     @keyframes shake {
       0%, 100% { transform: translateX(0); }
       20%, 60% { transform: translateX(-6px); }
@@ -133,57 +133,40 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- 起動時パスワード認証ロック画面（最前面 z-[60]） -->
-  <div id="password-lock-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4">
+  <!-- 1. 起動時パスワード認証モーダル (最前面 z-60) -->
+  <div id="password-auth-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
     <div id="password-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden transform transition-all">
       <!-- ヘッダー -->
       <div class="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-5 text-white">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
           </div>
           <div>
             <h2 class="text-base font-bold tracking-tight">準夜勤シフト管理カレンダー</h2>
-            <p class="text-xs text-slate-300 mt-0.5">パスワードを入力してロックを解除</p>
+            <p class="text-xs text-slate-300 mt-0.5">アクセス認証が必要です</p>
           </div>
         </div>
       </div>
 
       <!-- パスワード入力フォーム -->
-      <form id="form-password-unlock" class="p-6 space-y-4">
+      <form id="form-password-auth" class="p-6 space-y-4">
         <div>
           <label for="input-app-password" class="block text-xs font-bold text-slate-700 mb-1.5">
-            パスワード（4桁の数字）
+            パスワードを入力してください
           </label>
-          <div class="relative">
-            <input
-              type="password"
-              id="input-app-password"
-              inputmode="numeric"
-              autocomplete="off"
-              placeholder="パスワードを入力"
-              class="w-full px-4 py-3 text-center text-lg font-bold tracking-[0.35em] border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/30 transition"
-              required
-              autofocus
-            />
-            <button
-              type="button"
-              id="btn-toggle-password-visibility"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-              title="パスワードの表示/非表示"
-              aria-label="パスワードの表示切り替え"
-            >
-              <svg id="icon-eye-open" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              <svg id="icon-eye-closed" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-              </svg>
-            </button>
-          </div>
+          <input
+            type="password"
+            id="input-app-password"
+            inputmode="numeric"
+            maxlength="12"
+            placeholder="••••"
+            autocomplete="off"
+            class="w-full px-4 py-3 text-center text-xl font-bold tracking-[0.4em] border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition"
+            required
+          />
           <p id="password-error-msg" class="hidden mt-2 text-xs font-bold text-red-600 flex items-center gap-1">
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -193,20 +176,13 @@
         </div>
 
         <div class="pt-1 flex items-center gap-2.5">
-          <button
-            type="button"
-            id="btn-password-exit"
-            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 hover:border-red-200 font-bold text-sm transition"
-          >
+          <button type="button" id="btn-password-exit" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 hover:border-red-300 font-bold text-sm transition">
             終了
           </button>
-          <button
-            type="submit"
-            class="flex-1 py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-1.5"
-          >
+          <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
             <span>ロック解除</span>
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </button>
         </div>
@@ -214,8 +190,8 @@
     </div>
   </div>
 
-  <!-- 起動時モード選択ポップアップモーダル -->
-  <div id="startup-mode-modal" class="no-print fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+  <!-- 2. 起動時モード選択ポップアップモーダル -->
+  <div id="startup-mode-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden transform transition-all">
       <!-- ヘッダー -->
       <div class="bg-gradient-to-r from-blue-700 to-indigo-800 px-6 py-5 text-white">
@@ -257,7 +233,7 @@
               <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">入力可能</span>
             </div>
             <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-              セルをクリックして担当者の入力・変更、時間帯の編集、社員リストの管理などすべての編集操作が可能です。
+              セルをクリックして担当者の入力・変更、時間帯の編集、社員リストの管理などすべての編集操作が可能です（変更内容は自動保存されます）。
             </p>
           </div>
         </label>
@@ -369,8 +345,8 @@
           <span class="hidden sm:inline">PDF保存</span>
         </button>
 
-        <!-- 終了ボタン（アプリを閉じてブラウザのホーム画面へ戻る） -->
-        <button id="btn-app-exit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white font-bold text-xs sm:text-sm transition" title="アプリを閉じてブラウザのホーム画面へ戻ります">
+        <!-- 終了ボタン（編集内容を自動保存してアプリを閉じる） -->
+        <button id="btn-app-exit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white font-bold text-xs sm:text-sm transition" title="編集内容を自動保存してアプリを終了します">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
           </svg>
@@ -386,6 +362,10 @@
           <!-- JSで1月〜12月タブを生成 -->
         </div>
         <div class="flex items-center gap-2 text-xs text-slate-500 shrink-0">
+          <span id="autosave-indicator" class="edit-only-control hidden sm:inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            自動保存有効
+          </span>
           <button id="btn-export-json" class="hover:text-blue-600 underline">データ保存(JSON)</button>
           <span class="edit-only-control">|</span>
           <label id="label-import-json" class="edit-only-control hover:text-blue-600 underline cursor-pointer">
@@ -596,35 +576,38 @@
     </div>
   </div>
 
-  <!-- 確認ダイアログ（confirm()の代替カスタムモーダル） -->
-  <div id="custom-confirm-modal" class="no-print hidden fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <!-- 確認ダイアログ（confirm()の代替カスタムモーダル。「はい」「いいえ」対応） -->
+  <div id="custom-confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
       <div class="p-5">
         <h4 id="confirm-title" class="text-base font-bold text-slate-800 mb-2">確認</h4>
         <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed"></p>
       </div>
       <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-        <button id="btn-confirm-cancel" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">キャンセル</button>
-        <button id="btn-confirm-ok" class="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">実行する</button>
+        <button id="btn-confirm-cancel" class="px-4 py-2 rounded-lg text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">いいえ</button>
+        <button id="btn-confirm-ok" class="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">はい</button>
       </div>
     </div>
   </div>
 
   <!-- トースト通知 -->
-  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
     /**
      * 準夜勤シフト管理カレンダー アプリケーションロジック
-     * 起動時パスワード認証（2357）＋モード選択＋既存データ完全保持対応版
+     * 1. 起動時パスワード認証（2357）
+     * 2. モード選択（「閲覧のみ」「編集」「確定」「終了」）
+     * 3. 初期化時の「本当に初期化しますか？」「はい」「いいえ」確認ダイアログ
+     * 4. 編集モードでの書き込みデータの自動保存＆終了時確実保存
      */
 
     // =========================================================================
-    // 1. 定数・初期データ定義（既存のストレージキーを維持して入力済みデータを保持）
+    // 1. 定数・初期データ定義
     // =========================================================================
-    const APP_PASSWORD = '2357';
-    const STORAGE_KEY_SHIFTS = 'night_shift_calendar_data_v1';
-    const STORAGE_KEY_STAFF  = 'night_shift_staff_list_v1';
+    const APP_PASSWORD        = '2357';
+    const STORAGE_KEY_SHIFTS  = 'night_shift_calendar_data_v1';
+    const STORAGE_KEY_STAFF   = 'night_shift_staff_list_v1';
     const STORAGE_KEY_LAST_YM = 'night_shift_last_ym_v1';
 
     // バッジカラー定義（視認性の高い淡色背景＋濃色テキスト）
@@ -640,7 +623,7 @@
     };
     const COLOR_KEYS = Object.keys(COLOR_PALETTE);
 
-    // 初期8名
+    // 初期社員リスト（8名）
     const DEFAULT_STAFF_LIST = [
       { id: 'stf_1', name: '高田',       color: 'blue' },
       { id: 'stf_2', name: '津村',       color: 'emerald' },
@@ -760,7 +743,6 @@
     let currentYear = 2027;
     let currentMonth = 1; // 1 〜 12
     let appMode = 'readonly'; // 'readonly'（閲覧のみ） | 'edit'（編集）
-    let isUnlocked = false;
     let staffList = [];
     let shiftStore = {};
 
@@ -769,59 +751,8 @@
     let activeTimeTarget = null;
 
     // =========================================================================
-    // 3. パスワード認証・ユーティリティ・モード制御関数
+    // 3. ユーティリティ・保存・モード制御関数
     // =========================================================================
-
-    function initPasswordLock() {
-      const lockModal = document.getElementById('password-lock-modal');
-      const card = document.getElementById('password-card');
-      const form = document.getElementById('form-password-unlock');
-      const input = document.getElementById('input-app-password');
-      const errorMsg = document.getElementById('password-error-msg');
-      const toggleBtn = document.getElementById('btn-toggle-password-visibility');
-      const eyeOpen = document.getElementById('icon-eye-open');
-      const eyeClosed = document.getElementById('icon-eye-closed');
-      const exitBtn = document.getElementById('btn-password-exit');
-
-      // 入力時にエラー表示をリセット
-      input.addEventListener('input', () => {
-        errorMsg.classList.add('hidden');
-        input.classList.remove('border-red-500', 'bg-red-50');
-      });
-
-      // 表示・非表示切り替え
-      toggleBtn.addEventListener('click', () => {
-        const isPassword = input.type === 'password';
-        input.type = isPassword ? 'text' : 'password';
-        eyeOpen.classList.toggle('hidden', isPassword);
-        eyeClosed.classList.toggle('hidden', !isPassword);
-        input.focus();
-      });
-
-      // 終了ボタン
-      exitBtn.addEventListener('click', exitApplication);
-
-      // パスワード送信処理
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const entered = input.value.trim();
-        if (entered === APP_PASSWORD) {
-          isUnlocked = true;
-          lockModal.classList.add('hidden');
-          showToast('パスワードを確認しました', 'success');
-        } else {
-          errorMsg.classList.remove('hidden');
-          input.classList.add('border-red-500', 'bg-red-50');
-          card.classList.remove('animate-shake');
-          void card.offsetWidth; // リフローしてアニメーション再実行
-          card.classList.add('animate-shake');
-          input.select();
-        }
-      });
-
-      // 初期フォーカス
-      setTimeout(() => input.focus(), 50);
-    }
 
     function formatDateKey(year, month, day) {
       const m = String(month).padStart(2, '0');
@@ -905,10 +836,38 @@
     }
 
     /**
-     * 入力済みの既存データをローカルストレージからそのまま読み込む
+     * 編集データ（社員リスト・シフト表・表示年月）をローカルストレージに自動保存する
      */
+    function saveToStorage(silent = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY_STAFF, JSON.stringify(staffList));
+        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shiftStore));
+        saveLastYearMonth();
+        updateAutosaveTimestamp();
+      } catch (e) {
+        console.error('ストレージ保存エラー:', e);
+        if (!silent) {
+          showToast('ブラウザへの保存に失敗しました', 'error');
+        }
+      }
+    }
+
+    /**
+     * ヘッダーの自動保存インジケーターに保存時刻を表示する
+     */
+    function updateAutosaveTimestamp() {
+      const el = document.getElementById('autosave-indicator');
+      if (!el) return;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>自動保存済み (${hh}:${mm}:${ss})`;
+    }
+
     function loadFromStorage() {
       try {
+        // 前回閉じたときの年度と月を復元
         const savedLastYM = localStorage.getItem(STORAGE_KEY_LAST_YM);
         if (savedLastYM) {
           const parsedYM = JSON.parse(savedLastYM);
@@ -943,17 +902,6 @@
       }
     }
 
-    function saveToStorage() {
-      try {
-        localStorage.setItem(STORAGE_KEY_STAFF, JSON.stringify(staffList));
-        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shiftStore));
-        saveLastYearMonth();
-      } catch (e) {
-        console.error('ストレージ保存エラー:', e);
-        showToast('ブラウザへの保存に失敗しました', 'error');
-      }
-    }
-
     function showToast(message, type = 'success') {
       const container = document.getElementById('toast-container');
       const toast = document.createElement('div');
@@ -972,14 +920,27 @@
       }, 2400);
     }
 
-    function showConfirmDialog(title, message, onConfirm) {
+    /**
+     * カスタム確認ダイアログ（「はい」「いいえ」の2択）
+     */
+    function showConfirmDialog(title, message, onConfirm, options = {}) {
       const modal = document.getElementById('custom-confirm-modal');
       document.getElementById('confirm-title').textContent = title;
       document.getElementById('confirm-message').textContent = message;
-      modal.classList.remove('hidden');
 
       const btnOk = document.getElementById('btn-confirm-ok');
       const btnCancel = document.getElementById('btn-confirm-cancel');
+
+      btnOk.textContent = options.yesText || 'はい';
+      btnCancel.textContent = options.noText || 'いいえ';
+
+      if (options.danger) {
+        btnOk.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition';
+      } else {
+        btnOk.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition';
+      }
+
+      modal.classList.remove('hidden');
 
       const cleanup = () => {
         modal.classList.add('hidden');
@@ -1022,8 +983,8 @@
         document.body.classList.remove('mode-readonly');
         modeBadge.textContent = '編集モード';
         modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
-        headerSubtitle.textContent = 'セルをクリックして社員リストから簡単シフト入力・PDF出力';
-        tableModeHint.textContent = '※氏名枠クリックで社員リストから入力';
+        headerSubtitle.textContent = 'セルをクリックして社員リストから簡単シフト入力・自動保存';
+        tableModeHint.textContent = '※氏名枠クリックで社員リストから入力（自動保存）';
         tableModeHint.className = 'no-print text-blue-600 font-medium';
 
         editControls.forEach(el => el.classList.remove('hidden'));
@@ -1039,10 +1000,15 @@
      * 起動時モード選択ポップアップを開く（「戻る」ボタン押下時など）
      */
     function openStartupModeModal() {
+      // 編集モードから戻る際も、念のため現在データを保存
+      if (appMode === 'edit') {
+        saveToStorage(true);
+      }
       closePopover();
       closeTimeEditModal();
       closeStaffManageModal();
 
+      // 現在のモードをラジオボタンに反映
       const radio = document.querySelector(`input[name="app-mode"][value="${appMode}"]`);
       if (radio) radio.checked = true;
       updateStartupRadioCardStyles();
@@ -1068,32 +1034,53 @@
     }
 
     /**
-     * アプリを終了してブラウザのホーム画面・前のページへ戻る
+     * 実際にブラウザのウィンドウを閉じる・ホーム画面へ戻る処理
+     */
+    function performWindowExit() {
+      // 終了前に編集データを確実にすべて自動保存する
+      saveToStorage(true);
+
+      try {
+        window.close();
+      } catch (e) {
+        // 無視してフォールバックへ
+      }
+
+      try {
+        if (typeof window.home === 'function') {
+          window.home();
+          return;
+        }
+      } catch (e) {
+        // 無視してフォールバックへ
+      }
+
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.href = 'about:blank';
+      }
+    }
+
+    /**
+     * アプリを終了する（編集モード中は書き込んだデータを自動保存してから確認・終了する）
      */
     function exitApplication() {
-      saveLastYearMonth();
+      const wasEditMode = (appMode === 'edit');
+      // 終了操作開始時点でも即時自動保存を実行
+      saveToStorage(true);
+
+      const message = wasEditMode
+        ? '書き込んだ編集データは自動保存されました。アプリを終了しますか？'
+        : 'シフト管理カレンダーを終了して、ブラウザのホーム画面へ戻りますか？';
+
       showConfirmDialog(
         'アプリの終了',
-        'シフト管理カレンダーを終了して、ブラウザのホーム画面へ戻りますか？',
+        message,
         () => {
-          saveLastYearMonth();
-          try {
-            window.close();
-          } catch (e) {}
-
-          try {
-            if (typeof window.home === 'function') {
-              window.home();
-              return;
-            }
-          } catch (e) {}
-
-          if (window.history.length > 1) {
-            window.history.back();
-          } else {
-            window.location.href = 'about:blank';
-          }
-        }
+          performWindowExit();
+        },
+        { yesText: 'はい（終了）', noText: 'いいえ' }
       );
     }
 
@@ -1413,6 +1400,7 @@
       slots[slotIndex].staff = staffName;
       shiftStore[dateKey] = slots;
 
+      // 書き込みと同時に自動保存
       saveToStorage();
       closePopover();
       renderCalendar();
@@ -1591,6 +1579,49 @@
     // 9. 初期化 & イベントリスナー登録
     // =========================================================================
 
+    function initPasswordAuth() {
+      const authModal = document.getElementById('password-auth-modal');
+      const authForm = document.getElementById('form-password-auth');
+      const passInput = document.getElementById('input-app-password');
+      const errorMsg = document.getElementById('password-error-msg');
+      const card = document.getElementById('password-card');
+
+      // 初期フォーカス
+      setTimeout(() => passInput.focus(), 100);
+
+      passInput.addEventListener('input', () => {
+        errorMsg.classList.add('hidden');
+        passInput.classList.remove('border-red-500');
+      });
+
+      authForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = passInput.value.trim();
+
+        if (entered === APP_PASSWORD) {
+          // 認証成功：パスワード画面を閉じ、モード選択画面を表示
+          authModal.classList.add('hidden');
+          document.getElementById('startup-mode-modal').classList.remove('hidden');
+          showToast('認証に成功しました', 'success');
+        } else {
+          // 認証失敗：エラー表示とシェイクアニメーション
+          errorMsg.classList.remove('hidden');
+          passInput.classList.add('border-red-500');
+          passInput.value = '';
+          passInput.focus();
+
+          card.classList.remove('animate-shake');
+          void card.offsetWidth; // リフロー強制
+          card.classList.add('animate-shake');
+        }
+      });
+
+      // パスワード画面での「終了」ボタン
+      document.getElementById('btn-password-exit').addEventListener('click', () => {
+        performWindowExit();
+      });
+    }
+
     function initControls() {
       // --- 起動時モード選択ポップアップのイベント ---
       document.querySelectorAll('input[name="app-mode"]').forEach(radio => {
@@ -1602,9 +1633,12 @@
         const selectedMode = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
         document.getElementById('startup-mode-modal').classList.add('hidden');
         applyAppMode(selectedMode);
+        if (selectedMode === 'edit') {
+          updateAutosaveTimestamp();
+        }
         showToast(
           selectedMode === 'edit'
-            ? '「編集モード」で開始しました（入力・変更が可能です）'
+            ? '「編集モード」で開始しました（変更は自動保存されます）'
             : '「閲覧のみモード」で開始しました（入力不可）',
           'info'
         );
@@ -1613,10 +1647,10 @@
       // ポップアップ画面の「終了」ボタン
       document.getElementById('btn-startup-exit').addEventListener('click', exitApplication);
 
-      // シフト表画面の「戻る」ボタン（最初のポップアップ画面へ戻る）
+      // シフト表画面の「戻る」ボタン（最初のモード選択画面へ戻る）
       document.getElementById('btn-back-to-mode').addEventListener('click', openStartupModeModal);
 
-      // シフト表画面の「終了」ボタン（ブラウザのホーム画面へ戻る）
+      // シフト表画面の「終了」ボタン（編集データを自動保存して終了）
       document.getElementById('btn-app-exit').addEventListener('click', exitApplication);
 
       // --- 年度セレクト (2025年 〜 2032年) ---
@@ -1721,13 +1755,14 @@
         if (appMode === 'readonly') return;
         showConfirmDialog(
           '社員リストの初期化',
-          '社員リストを初期の8名（高田・津村・佐野・中野・永井・田中・多田・中野・多田・佐野）に戻しますか？',
+          '社員リストを初期の8名に戻しますか？',
           () => {
             staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
             saveToStorage();
             renderModalStaffList();
             showToast('社員リストを初期状態に戻しました');
-          }
+          },
+          { yesText: 'はい', noText: 'いいえ', danger: true }
         );
       });
 
@@ -1788,12 +1823,12 @@
         showToast('時間帯を更新しました');
       });
 
-      // 初期化ボタン（当月のシフトに入っている社員をすべて空欄にする）
+      // 初期化ボタン（「本当に初期化しますか？」「はい」「いいえ」の選択）
       document.getElementById('btn-reset-month').addEventListener('click', () => {
         if (appMode === 'readonly') return;
         showConfirmDialog(
-          `${currentYear}年${currentMonth}月のシフト初期化`,
-          `${currentYear}年${currentMonth}月のシフトに入っている社員をすべて空欄にしますか？`,
+          'シフトの初期化確認',
+          '本当に初期化しますか？',
           () => {
             const lastDay = new Date(currentYear, currentMonth, 0).getDate();
             for (let day = 1; day <= lastDay; day++) {
@@ -1807,8 +1842,9 @@
             }
             saveToStorage();
             renderCalendar();
-            showToast(`${currentYear}年${currentMonth}月のシフトをすべて空欄にしました`);
-          }
+            showToast(`${currentYear}年${currentMonth}月のシフトを初期化しました`);
+          },
+          { yesText: 'はい', noText: 'いいえ', danger: true }
         );
       });
 
@@ -1858,9 +1894,8 @@
         e.target.value = '';
       });
 
-      // Escキーでポップアップやモーダルを閉じる（ロック解除後のみ）
+      // Escキーでポップアップやモーダルを閉じる
       document.addEventListener('keydown', (e) => {
-        if (!isUnlocked) return;
         if (e.key === 'Escape') {
           closePopover();
           closeTimeEditModal();
@@ -1868,17 +1903,23 @@
         }
       });
 
-      // ブラウザのタブやウィンドウを閉じる直前にも最終年度・月を確実に保存
+      // ブラウザのタブやウィンドウを閉じる直前・バックグラウンド移行時にも編集データを自動保存
       window.addEventListener('beforeunload', () => {
-        saveLastYearMonth();
+        saveToStorage(true);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && appMode === 'edit') {
+          saveToStorage(true);
+        }
       });
     }
 
     // アプリ起動
     window.addEventListener('DOMContentLoaded', () => {
-      initPasswordLock();
       loadFromStorage();
+      initPasswordAuth();
       initControls();
+      // 初期状態は「閲覧のみ」で背景にカレンダーを描画しつつ、最初はパスワード画面を表示
       applyAppMode('readonly');
       updateStartupRadioCardStyles();
     });
