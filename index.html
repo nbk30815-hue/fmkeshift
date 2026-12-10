@@ -134,7 +134,12 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- 1. 起動時パスワード認証モーダル (最前面 z-60) -->
-  <div id="password-auth-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="password-auth-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/90 backdrop-blur-md flex flex-col items-center justify-center p-4">
+    <!-- パスワード設定画面の上の更新日表示 -->
+    <div class="mb-3 px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm backdrop-blur-xs">
+      更新日：2026年12月10日
+    </div>
+
     <div id="password-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden transform transition-all">
       <!-- ヘッダー -->
       <div class="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-5 text-white">
@@ -318,7 +323,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <span>社員リスト管理</span>
-          <span id="staff-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-emerald-600 text-white text-xs rounded-full">8</span>
+          <span id="staff-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-emerald-600 text-white text-xs rounded-full">9</span>
         </button>
 
         <!-- 初期化ボタン（当月のシフトに入っている社員をすべて空欄にする） -->
@@ -385,7 +390,7 @@
       <div class="print-compact-header flex flex-wrap items-end justify-between border-b-2 border-slate-800 pb-2 mb-3 gap-2">
         <div class="flex items-baseline gap-3">
           <h2 id="calendar-heading" class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            2027年 1月 準夜勤シフト表
+            2026年 12月 準夜勤シフト表
           </h2>
           <span id="calendar-period-sub" class="text-xs sm:text-sm text-slate-500 font-medium">
             （月曜始まり / 時間枠: 21～1・21～2・21～7）
@@ -440,7 +445,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
-            <span id="summary-title">2027年 1月 スタッフ別出勤回数・勤務時間集計（当月日付分）</span>
+            <span id="summary-title">2026年 12月 スタッフ別出勤回数・勤務時間集計（当月日付分）</span>
           </h3>
           <span class="text-[11px] text-slate-500">※複数名表記（例: 多田・中野）は各個人にも自動加算されます</span>
         </div>
@@ -456,7 +461,7 @@
   <div id="staff-picker-popover" class="no-print hidden fixed z-50 w-72 sm:w-80 bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden transition-opacity duration-150">
     <div class="bg-slate-800 text-white px-3.5 py-2.5 flex items-center justify-between">
       <div>
-        <div id="popover-date-label" class="text-xs font-bold text-blue-200">2027年1月1日（金）</div>
+        <div id="popover-date-label" class="text-xs font-bold text-blue-200">2026年12月1日（火）</div>
         <div id="popover-slot-label" class="text-sm font-bold">時間帯: 21～7 の担当者を選択</div>
       </div>
       <button id="btn-close-popover" class="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition" aria-label="閉じる">
@@ -567,7 +572,7 @@
 
       <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
         <button id="btn-reset-default-staff" class="text-xs text-slate-500 hover:text-red-600 underline">
-          初期社員リスト(8名)に戻す
+          初期社員リストに戻す
         </button>
         <button id="btn-done-staff-modal" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold rounded-lg transition">
           完了して閉じる
@@ -596,19 +601,18 @@
   <script>
     /**
      * 準夜勤シフト管理カレンダー アプリケーションロジック
-     * 1. 起動時パスワード認証（2357）
-     * 2. モード選択（「閲覧のみ」「編集」「確定」「終了」）
-     * 3. 初期化時の「本当に初期化しますか？」「はい」「いいえ」確認ダイアログ
-     * 4. 編集モードでの書き込みデータの自動保存＆終了時確実保存
+     * 更新日：2026年12月10日（JSONデータ復元済み）
      */
 
     // =========================================================================
-    // 1. 定数・初期データ定義
+    // 1. 定数・初期データ定義（復元JSONデータ組み込み）
     // =========================================================================
     const APP_PASSWORD        = '2357';
+    const DATA_REVISION_TAG   = '2026-12-10-restored-v1';
     const STORAGE_KEY_SHIFTS  = 'night_shift_calendar_data_v1';
     const STORAGE_KEY_STAFF   = 'night_shift_staff_list_v1';
     const STORAGE_KEY_LAST_YM = 'night_shift_last_ym_v1';
+    const STORAGE_KEY_REV     = 'night_shift_data_revision_v1';
 
     // バッジカラー定義（視認性の高い淡色背景＋濃色テキスト）
     const COLOR_PALETTE = {
@@ -623,17 +627,148 @@
     };
     const COLOR_KEYS = Object.keys(COLOR_PALETTE);
 
-    // 初期社員リスト（8名）
-    const DEFAULT_STAFF_LIST = [
-      { id: 'stf_1', name: '高田',       color: 'blue' },
-      { id: 'stf_2', name: '津村',       color: 'emerald' },
-      { id: 'stf_3', name: '佐野',       color: 'amber' },
-      { id: 'stf_4', name: '中野',       color: 'purple' },
-      { id: 'stf_5', name: '永井',       color: 'cyan' },
-      { id: 'stf_6', name: '田中',       color: 'rose' },
-      { id: 'stf_7', name: '多田・中野', color: 'indigo' },
-      { id: 'stf_8', name: '多田・佐野', color: 'slate' }
+    // 復元された社員リスト（9名）
+    const RESTORED_STAFF_LIST = [
+      { id: "stf_1", name: "高田", color: "blue" },
+      { id: "stf_2", name: "津村", color: "emerald" },
+      { id: "stf_3", name: "佐野", color: "amber" },
+      { id: "stf_4", name: "中野", color: "purple" },
+      { id: "stf_5", name: "永井", color: "cyan" },
+      { id: "stf_6", name: "田中", color: "rose" },
+      { id: "stf_1796787940663", name: "多田", color: "blue" },
+      { id: "stf_8", name: "多田・佐野", color: "slate" },
+      { id: "stf_7", name: "多田・中野", color: "indigo" }
     ];
+
+    // 復元されたシフトデータ（2026年9月28日〜2027年1月31日）
+    const RESTORED_SHIFT_STORE = {
+      "2026-12-28": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-29": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-30": [{ "time": "21～1", "staff": "津村" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-31": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-04": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-31": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-30": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-01": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-02": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-03": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-04": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-07": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-08": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-09": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-10": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-11": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-14": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-15": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-16": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-17": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-18": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "佐野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-21": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-22": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-23": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-24": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-25": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-31": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-04": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-09-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-09-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-09-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-04": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }]
+    };
 
     // 日本の祝日データ（2026〜2030年対応）
     const JAPAN_HOLIDAYS = {
@@ -740,8 +875,8 @@
     // =========================================================================
     // 2. アプリケーション状態管理
     // =========================================================================
-    let currentYear = 2027;
-    let currentMonth = 1; // 1 〜 12
+    let currentYear = 2026;
+    let currentMonth = 12; // 2026年12月をデフォルト表示
     let appMode = 'readonly'; // 'readonly'（閲覧のみ） | 'edit'（編集）
     let staffList = [];
     let shiftStore = {};
@@ -842,6 +977,7 @@
       try {
         localStorage.setItem(STORAGE_KEY_STAFF, JSON.stringify(staffList));
         localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shiftStore));
+        localStorage.setItem(STORAGE_KEY_REV, DATA_REVISION_TAG);
         saveLastYearMonth();
         updateAutosaveTimestamp();
       } catch (e) {
@@ -865,9 +1001,24 @@
       el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>自動保存済み (${hh}:${mm}:${ss})`;
     }
 
+    /**
+     * データの読み込みと復元JSONデータの初期反映
+     */
     function loadFromStorage() {
       try {
-        // 前回閉じたときの年度と月を復元
+        const savedRev = localStorage.getItem(STORAGE_KEY_REV);
+
+        // 2026年12月10日更新版データが未反映の場合は、添付JSONデータを復元・保存する
+        if (savedRev !== DATA_REVISION_TAG) {
+          staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+          shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+          currentYear = 2026;
+          currentMonth = 12;
+          saveToStorage(true);
+          return;
+        }
+
+        // すでに2026年12月10日版が反映済みの場合はローカルストレージから読み込み
         const savedLastYM = localStorage.getItem(STORAGE_KEY_LAST_YM);
         if (savedLastYM) {
           const parsedYM = JSON.parse(savedLastYM);
@@ -885,20 +1036,22 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             staffList = parsed;
           } else {
-            staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+            staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
           }
         } else {
-          staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+          staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
         }
 
         const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
         if (savedShifts) {
-          shiftStore = JSON.parse(savedShifts) || {};
+          shiftStore = JSON.parse(savedShifts) || JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+        } else {
+          shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
         }
       } catch (e) {
         console.error('ストレージ読み込みエラー:', e);
-        staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
-        shiftStore = {};
+        staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+        shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
       }
     }
 
@@ -1000,7 +1153,6 @@
      * 起動時モード選択ポップアップを開く（「戻る」ボタン押下時など）
      */
     function openStartupModeModal() {
-      // 編集モードから戻る際も、念のため現在データを保存
       if (appMode === 'edit') {
         saveToStorage(true);
       }
@@ -1008,7 +1160,6 @@
       closeTimeEditModal();
       closeStaffManageModal();
 
-      // 現在のモードをラジオボタンに反映
       const radio = document.querySelector(`input[name="app-mode"][value="${appMode}"]`);
       if (radio) radio.checked = true;
       updateStartupRadioCardStyles();
@@ -1037,23 +1188,18 @@
      * 実際にブラウザのウィンドウを閉じる・ホーム画面へ戻る処理
      */
     function performWindowExit() {
-      // 終了前に編集データを確実にすべて自動保存する
       saveToStorage(true);
 
       try {
         window.close();
-      } catch (e) {
-        // 無視してフォールバックへ
-      }
+      } catch (e) {}
 
       try {
         if (typeof window.home === 'function') {
           window.home();
           return;
         }
-      } catch (e) {
-        // 無視してフォールバックへ
-      }
+      } catch (e) {}
 
       if (window.history.length > 1) {
         window.history.back();
@@ -1063,11 +1209,10 @@
     }
 
     /**
-     * アプリを終了する（編集モード中は書き込んだデータを自動保存してから確認・終了する）
+     * アプリを終了する
      */
     function exitApplication() {
       const wasEditMode = (appMode === 'edit');
-      // 終了操作開始時点でも即時自動保存を実行
       saveToStorage(true);
 
       const message = wasEditMode
@@ -1400,7 +1545,6 @@
       slots[slotIndex].staff = staffName;
       shiftStore[dateKey] = slots;
 
-      // 書き込みと同時に自動保存
       saveToStorage();
       closePopover();
       renderCalendar();
@@ -1586,7 +1730,6 @@
       const errorMsg = document.getElementById('password-error-msg');
       const card = document.getElementById('password-card');
 
-      // 初期フォーカス
       setTimeout(() => passInput.focus(), 100);
 
       passInput.addEventListener('input', () => {
@@ -1599,36 +1742,31 @@
         const entered = passInput.value.trim();
 
         if (entered === APP_PASSWORD) {
-          // 認証成功：パスワード画面を閉じ、モード選択画面を表示
           authModal.classList.add('hidden');
           document.getElementById('startup-mode-modal').classList.remove('hidden');
-          showToast('認証に成功しました', 'success');
+          showToast('認証に成功しました（2026年12月10日データ復元済み）', 'success');
         } else {
-          // 認証失敗：エラー表示とシェイクアニメーション
           errorMsg.classList.remove('hidden');
           passInput.classList.add('border-red-500');
           passInput.value = '';
           passInput.focus();
 
           card.classList.remove('animate-shake');
-          void card.offsetWidth; // リフロー強制
+          void card.offsetWidth;
           card.classList.add('animate-shake');
         }
       });
 
-      // パスワード画面での「終了」ボタン
       document.getElementById('btn-password-exit').addEventListener('click', () => {
         performWindowExit();
       });
     }
 
     function initControls() {
-      // --- 起動時モード選択ポップアップのイベント ---
       document.querySelectorAll('input[name="app-mode"]').forEach(radio => {
         radio.addEventListener('change', updateStartupRadioCardStyles);
       });
 
-      // 「確定」ボタン：選択したモードでシフト表画面へ進む
       document.getElementById('btn-startup-confirm').addEventListener('click', () => {
         const selectedMode = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
         document.getElementById('startup-mode-modal').classList.add('hidden');
@@ -1644,16 +1782,11 @@
         );
       });
 
-      // ポップアップ画面の「終了」ボタン
       document.getElementById('btn-startup-exit').addEventListener('click', exitApplication);
-
-      // シフト表画面の「戻る」ボタン（最初のモード選択画面へ戻る）
       document.getElementById('btn-back-to-mode').addEventListener('click', openStartupModeModal);
-
-      // シフト表画面の「終了」ボタン（編集データを自動保存して終了）
       document.getElementById('btn-app-exit').addEventListener('click', exitApplication);
 
-      // --- 年度セレクト (2025年 〜 2032年) ---
+      // 年度セレクト (2025年 〜 2032年)
       const selectYear = document.getElementById('select-year');
       for (let y = 2025; y <= 2032; y++) {
         const opt = document.createElement('option');
@@ -1668,7 +1801,7 @@
         renderCalendar();
       });
 
-      // --- 月セレクト (1月 〜 12月) ---
+      // 月セレクト (1月 〜 12月)
       const selectMonth = document.getElementById('select-month');
       const monthTabs = document.getElementById('month-tabs');
 
@@ -1750,17 +1883,17 @@
         showToast(`社員リストに「${name}」を追加しました`);
       });
 
-      // 初期社員リストに戻す
+      // 初期社員リスト（復元9名）に戻す
       document.getElementById('btn-reset-default-staff').addEventListener('click', () => {
         if (appMode === 'readonly') return;
         showConfirmDialog(
           '社員リストの初期化',
-          '社員リストを初期の8名に戻しますか？',
+          '社員リストを復元データ（9名）に戻しますか？',
           () => {
-            staffList = JSON.parse(JSON.stringify(DEFAULT_STAFF_LIST));
+            staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
             saveToStorage();
             renderModalStaffList();
-            showToast('社員リストを初期状態に戻しました');
+            showToast('社員リストを復元データ（9名）に戻しました');
           },
           { yesText: 'はい', noText: 'いいえ', danger: true }
         );
@@ -1823,7 +1956,7 @@
         showToast('時間帯を更新しました');
       });
 
-      // 初期化ボタン（「本当に初期化しますか？」「はい」「いいえ」の選択）
+      // 初期化ボタン
       document.getElementById('btn-reset-month').addEventListener('click', () => {
         if (appMode === 'readonly') return;
         showConfirmDialog(
@@ -1903,7 +2036,6 @@
         }
       });
 
-      // ブラウザのタブやウィンドウを閉じる直前・バックグラウンド移行時にも編集データを自動保存
       window.addEventListener('beforeunload', () => {
         saveToStorage(true);
       });
@@ -1919,7 +2051,6 @@
       loadFromStorage();
       initPasswordAuth();
       initControls();
-      // 初期状態は「閲覧のみ」で背景にカレンダーを描画しつつ、最初はパスワード画面を表示
       applyAppMode('readonly');
       updateStartupRadioCardStyles();
     });
