@@ -62,10 +62,28 @@
       text-decoration: underline;
     }
 
-    /* 閲覧のみモード時のカーソル制御 */
-    body.mode-readonly .staff-cell,
+    /* 閲覧のみモード時の社員セル操作＆ハイライト・ダーク表示 */
     body.mode-readonly .time-cell {
       cursor: default;
+    }
+    body.mode-readonly .staff-cell {
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    body.mode-readonly .staff-cell:hover {
+      box-shadow: inset 0 0 0 1.5px #64748b;
+    }
+    /* 選択された社員のセルをハイライト */
+    body.mode-readonly .staff-cell.readonly-highlighted {
+      background-color: #fef08a !important;
+      color: #854d0e !important;
+      box-shadow: inset 0 0 0 2.5px #eab308 !important;
+      font-weight: 800;
+    }
+    /* その他の社員・空欄セルをダーク表示 */
+    body.mode-readonly .staff-cell.readonly-dimmed {
+      background-color: #334155 !important;
+      color: #64748b !important;
     }
 
     /* パスワード入力エラー時のシェイクアニメーション */
@@ -213,33 +231,23 @@
         </div>
       </div>
 
-      <!-- モード選択エリア -->
+      <!-- モード選択エリア（説明文を削除しシンプルに構成） -->
       <div class="p-6 space-y-3">
         <!-- 閲覧のみ -->
-        <label id="card-mode-readonly" class="flex items-start gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none">
-          <input type="radio" name="app-mode" value="readonly" checked class="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500" />
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-slate-900 text-base">閲覧のみ</span>
-              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">入力ロック</span>
-            </div>
-            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-              シフト表の確認やPDF出力・印刷のみ行います。誤操作による変更を防ぐため、シフトの入力や編集はできません。
-            </p>
+        <label id="card-mode-readonly" class="flex items-center gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="readonly" checked class="w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 text-base">閲覧のみ</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">入力ロック</span>
           </div>
         </label>
 
         <!-- 編集 -->
-        <label id="card-mode-edit" class="flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none">
-          <input type="radio" name="app-mode" value="edit" class="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500" />
-          <div class="flex-1">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-slate-900 text-base">編集</span>
-              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">入力可能</span>
-            </div>
-            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
-              セルをクリックして担当者の入力・変更、時間帯の編集、社員リストの管理などすべての編集操作が可能です（変更内容は自動保存されます）。
-            </p>
+        <label id="card-mode-edit" class="flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="edit" class="w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 text-base">編集</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">入力可能</span>
           </div>
         </label>
       </div>
@@ -280,7 +288,7 @@
               閲覧のみ
             </span>
           </div>
-          <p id="header-subtitle" class="text-xs text-slate-500 hidden sm:block">現在「閲覧のみ」モードです（シフトの入力・変更はできません）</p>
+          <p id="header-subtitle" class="text-xs text-slate-500 hidden sm:block">現在「閲覧のみ」モードです（社員名を選択するとハイライト表示されます）</p>
         </div>
       </div>
 
@@ -334,16 +342,16 @@
           <span>初期化</span>
         </button>
 
-        <!-- PDF出力（印刷ダイアログ） -->
-        <button id="btn-print-pdf" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-semibold text-xs sm:text-sm shadow-sm transition">
+        <!-- PDF出力（印刷ダイアログ：編集モード時のみ表示） -->
+        <button id="btn-print-pdf" class="edit-only-control inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-semibold text-xs sm:text-sm shadow-sm transition">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
           </svg>
           <span>PDF出力（印刷）</span>
         </button>
 
-        <!-- PDF直接保存ボタン -->
-        <button id="btn-download-pdf" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold text-xs sm:text-sm transition" title="PDFファイルを直接ダウンロードします">
+        <!-- PDF直接保存ボタン（編集モード時のみ表示） -->
+        <button id="btn-download-pdf" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold text-xs sm:text-sm transition" title="PDFファイルを直接ダウンロードします">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
@@ -360,24 +368,19 @@
       </div>
     </div>
 
-    <!-- 月タブクイックバー (1月〜12月) -->
-    <div class="bg-slate-50 border-t border-slate-200 px-3 sm:px-6 py-1.5 overflow-x-auto">
-      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
-        <div id="month-tabs" class="flex items-center gap-1">
-          <!-- JSで1月〜12月タブを生成 -->
-        </div>
-        <div class="flex items-center gap-2 text-xs text-slate-500 shrink-0">
-          <span id="autosave-indicator" class="edit-only-control hidden sm:inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            自動保存有効
-          </span>
-          <button id="btn-export-json" class="hover:text-blue-600 underline">データ保存(JSON)</button>
-          <span class="edit-only-control">|</span>
-          <label id="label-import-json" class="edit-only-control hover:text-blue-600 underline cursor-pointer">
-            復元(JSON)
-            <input type="file" id="input-import-json" accept=".json" class="hidden" />
-          </label>
-        </div>
+    <!-- サブバー（1月〜12月タブは削除済み。編集モード時のみ自動保存・JSON操作を表示） -->
+    <div id="header-subbar" class="edit-only-control bg-slate-50 border-t border-slate-200 px-3 sm:px-6 py-1.5">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-end gap-2 text-xs text-slate-500">
+        <span id="autosave-indicator" class="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          自動保存有効
+        </span>
+        <button id="btn-export-json" class="hover:text-blue-600 underline">データ保存(JSON)</button>
+        <span>|</span>
+        <label id="label-import-json" class="hover:text-blue-600 underline cursor-pointer">
+          復元(JSON)
+          <input type="file" id="input-import-json" accept=".json" class="hidden" />
+        </label>
       </div>
     </div>
   </header>
@@ -396,7 +399,12 @@
             （月曜始まり / 時間枠: 21～1・21～2・21～7）
           </span>
         </div>
-        <div class="flex items-center gap-3 text-xs text-slate-600">
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <!-- 閲覧モードで社員選択中のみ表示されるハイライト解除ボタン -->
+          <button type="button" id="btn-clear-readonly-highlight" class="no-print hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs transition">
+            <span id="readonly-highlight-label">選択中</span>
+            <span>× 解除</span>
+          </button>
           <span class="inline-flex items-center gap-1">
             <span class="w-2.5 h-2.5 rounded-sm bg-blue-100 border border-blue-400 inline-block"></span>土曜
           </span>
@@ -404,7 +412,7 @@
             <span class="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-400 inline-block"></span>日曜・祝日
           </span>
           <span class="no-print text-slate-400">|</span>
-          <span id="table-mode-hint" class="no-print text-slate-600 font-medium">※閲覧のみモード（入力不可）</span>
+          <span id="table-mode-hint" class="no-print text-slate-600 font-medium">※社員名クリックでハイライト表示</span>
         </div>
       </div>
 
@@ -881,6 +889,9 @@
     let staffList = [];
     let shiftStore = {};
 
+    // 閲覧モード時に選択中の社員名（ハイライト対象）
+    let readonlyHighlightedStaff = null;
+
     // 現在ポップアップで編集中のターゲット
     let activeTarget = null;
     let activeTimeTarget = null;
@@ -957,6 +968,34 @@
     }
 
     /**
+     * 閲覧モードで選択した社員名とセルの担当者が一致するか判定する
+     * （例：「多田」を選択した場合、「多田」および「多田・佐野」「多田・中野」もハイライト対象にする）
+     */
+    function isStaffMatchedForHighlight(cellStaffName, selectedStaffName) {
+      if (!cellStaffName || !selectedStaffName) return false;
+      if (cellStaffName === selectedStaffName) return true;
+      const cellParts = cellStaffName.split(/[・\/／,、\s]+/);
+      const selectedParts = selectedStaffName.split(/[・\/／,、\s]+/);
+      return cellParts.some(p => p && selectedParts.includes(p));
+    }
+
+    /**
+     * 閲覧モードでの社員ハイライト状態を切り替える
+     */
+    function toggleReadonlyHighlight(staffName) {
+      if (appMode !== 'readonly') return;
+      const trimmed = (staffName || '').trim();
+      if (!trimmed) {
+        readonlyHighlightedStaff = null;
+      } else if (readonlyHighlightedStaff === trimmed) {
+        readonlyHighlightedStaff = null;
+      } else {
+        readonlyHighlightedStaff = trimmed;
+      }
+      renderCalendar();
+    }
+
+    /**
      * 現在開いている・編集している年度と月をローカルストレージに保存する
      */
     function saveLastYearMonth() {
@@ -1008,7 +1047,6 @@
       try {
         const savedRev = localStorage.getItem(STORAGE_KEY_REV);
 
-        // 2026年12月10日更新版データが未反映の場合は、添付JSONデータを復元・保存する
         if (savedRev !== DATA_REVISION_TAG) {
           staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
           shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
@@ -1018,7 +1056,6 @@
           return;
         }
 
-        // すでに2026年12月10日版が反映済みの場合はローカルストレージから読み込み
         const savedLastYM = localStorage.getItem(STORAGE_KEY_LAST_YM);
         if (savedLastYM) {
           const parsedYM = JSON.parse(savedLastYM);
@@ -1116,6 +1153,7 @@
      */
     function applyAppMode(mode) {
       appMode = mode;
+      readonlyHighlightedStaff = null;
       const isReadonly = (mode === 'readonly');
 
       const modeBadge = document.getElementById('current-mode-badge');
@@ -1127,9 +1165,9 @@
         document.body.classList.add('mode-readonly');
         modeBadge.textContent = '閲覧のみ';
         modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-700 border border-slate-300';
-        headerSubtitle.textContent = '現在「閲覧のみ」モードです（シフトの入力・変更はできません）';
-        tableModeHint.textContent = '※閲覧のみモード（入力不可）';
-        tableModeHint.className = 'no-print text-slate-500 font-semibold';
+        headerSubtitle.textContent = '現在「閲覧のみ」モードです（社員名をクリックするとハイライト表示されます）';
+        tableModeHint.textContent = '※社員名クリックでハイライト表示（再クリックで解除）';
+        tableModeHint.className = 'no-print text-slate-600 font-semibold';
 
         editControls.forEach(el => el.classList.add('hidden'));
       } else {
@@ -1156,6 +1194,7 @@
       if (appMode === 'edit') {
         saveToStorage(true);
       }
+      readonlyHighlightedStaff = null;
       closePopover();
       closeTimeEditModal();
       closeStaffManageModal();
@@ -1176,11 +1215,11 @@
       const cardEdit = document.getElementById('card-mode-edit');
 
       if (selectedVal === 'readonly') {
-        cardReadonly.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none';
-        cardEdit.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+        cardReadonly.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
       } else {
-        cardReadonly.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
-        cardEdit.className = 'flex items-start gap-3.5 p-4 rounded-xl border-2 border-emerald-600 bg-emerald-50/70 cursor-pointer transition select-none';
+        cardReadonly.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-emerald-600 bg-emerald-50/70 cursor-pointer transition select-none';
       }
     }
 
@@ -1267,14 +1306,15 @@
       document.getElementById('select-month').value = String(currentMonth);
       document.getElementById('staff-count-badge').textContent = staffList.length;
 
-      document.querySelectorAll('.month-tab-btn').forEach(btn => {
-        const m = Number(btn.dataset.month);
-        if (m === currentMonth) {
-          btn.className = 'month-tab-btn px-2.5 py-1 rounded-md text-xs font-bold bg-blue-600 text-white shadow-xs transition';
-        } else {
-          btn.className = 'month-tab-btn px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-200 transition';
-        }
-      });
+      // 閲覧モードのハイライト解除ボタンの表示制御
+      const clearHighlightBtn = document.getElementById('btn-clear-readonly-highlight');
+      const highlightLabel = document.getElementById('readonly-highlight-label');
+      if (appMode === 'readonly' && readonlyHighlightedStaff) {
+        clearHighlightBtn.classList.remove('hidden');
+        highlightLabel.textContent = `ハイライト中: ${readonlyHighlightedStaff}`;
+      } else {
+        clearHighlightBtn.classList.add('hidden');
+      }
 
       const tbody = document.getElementById('calendar-body');
       tbody.innerHTML = '';
@@ -1367,8 +1407,6 @@
             if (!isReadonly) {
               timeTd.title = 'クリックで時間帯を編集';
               timeTd.addEventListener('click', () => openTimeEditModal(dateKey, slotIdx, slot.time));
-            } else {
-              timeTd.title = '閲覧のみモード（編集不可）';
             }
 
             // 氏名セル
@@ -1388,7 +1426,17 @@
               }
             }
 
-            staffTd.className = `staff-cell px-1.5 py-1 text-center text-xs sm:text-sm font-bold truncate select-none ${cellBg} ${cellText}`;
+            // 閲覧モード時のハイライト／ダーク判定
+            let highlightClass = '';
+            if (isReadonly && readonlyHighlightedStaff) {
+              if (isStaffMatchedForHighlight(slot.staff, readonlyHighlightedStaff)) {
+                highlightClass = 'readonly-highlighted';
+              } else {
+                highlightClass = 'readonly-dimmed';
+              }
+            }
+
+            staffTd.className = `staff-cell px-1.5 py-1 text-center text-xs sm:text-sm font-bold truncate select-none ${cellBg} ${cellText} ${highlightClass}`;
             staffTd.textContent = slot.staff || '';
             staffTd.dataset.dateKey = dateKey;
             staffTd.dataset.slotIndex = String(slotIdx);
@@ -1400,7 +1448,18 @@
                 openStaffPopover(d, dateKey, slotIdx, staffTd);
               });
             } else {
-              staffTd.title = slot.staff ? `${slot.staff}（閲覧のみ）` : '閲覧のみモード（入力不可）';
+              staffTd.title = slot.staff
+                ? `${slot.staff}（クリックでハイライト表示／解除）`
+                : (readonlyHighlightedStaff ? 'クリックでハイライト解除' : '');
+              staffTd.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (slot.staff) {
+                  toggleReadonlyHighlight(slot.staff);
+                } else if (readonlyHighlightedStaff) {
+                  readonlyHighlightedStaff = null;
+                  renderCalendar();
+                }
+              });
             }
 
             slotRow.appendChild(timeTd);
@@ -1449,15 +1508,36 @@
         return;
       }
 
+      const isReadonly = (appMode === 'readonly');
+
       entries.forEach(([name, stat]) => {
         const colorCfg = getStaffColorConfig(name) || COLOR_PALETTE.slate;
         const badge = document.createElement('div');
-        badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border}`;
+
+        let extraClass = '';
+        if (isReadonly) {
+          extraClass = 'cursor-pointer transition hover:brightness-95';
+          if (readonlyHighlightedStaff) {
+            if (isStaffMatchedForHighlight(name, readonlyHighlightedStaff)) {
+              extraClass += ' ring-2 ring-amber-500 bg-amber-100 text-amber-950 font-extrabold';
+            } else {
+              extraClass += ' opacity-45';
+            }
+          }
+        }
+
+        badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} ${extraClass}`;
         badge.innerHTML = `
           <span class="font-bold">${name}</span>
           <span class="bg-white/80 px-1.5 py-0.2 rounded font-semibold text-slate-700">${stat.count}回</span>
           <span class="text-[11px] opacity-85">(${stat.hours}h)</span>
         `;
+
+        if (isReadonly) {
+          badge.title = `${name}をハイライト表示／解除`;
+          badge.addEventListener('click', () => toggleReadonlyHighlight(name));
+        }
+
         summaryContainer.appendChild(badge);
       });
     }
@@ -1677,10 +1757,11 @@
     }
 
     // =========================================================================
-    // 8. PDF出力機能（印刷ダイアログ & 直接PDFダウンロード）
+    // 8. PDF出力機能（編集モード時のみ利用可能）
     // =========================================================================
 
     function triggerPrintPdf() {
+      if (appMode === 'readonly') return;
       closePopover();
       const prevTitle = document.title;
       document.title = `${currentYear}年${currentMonth}月_準夜勤シフト表`;
@@ -1691,6 +1772,7 @@
     }
 
     function triggerDirectDownloadPdf() {
+      if (appMode === 'readonly') return;
       closePopover();
       const element = document.getElementById('print-area');
       if (typeof html2pdf === 'undefined') {
@@ -1777,7 +1859,7 @@
         showToast(
           selectedMode === 'edit'
             ? '「編集モード」で開始しました（変更は自動保存されます）'
-            : '「閲覧のみモード」で開始しました（入力不可）',
+            : '「閲覧のみモード」で開始しました（社員名クリックでハイライト）',
           'info'
         );
       });
@@ -1785,6 +1867,12 @@
       document.getElementById('btn-startup-exit').addEventListener('click', exitApplication);
       document.getElementById('btn-back-to-mode').addEventListener('click', openStartupModeModal);
       document.getElementById('btn-app-exit').addEventListener('click', exitApplication);
+
+      // 閲覧モードのハイライト解除ボタン
+      document.getElementById('btn-clear-readonly-highlight').addEventListener('click', () => {
+        readonlyHighlightedStaff = null;
+        renderCalendar();
+      });
 
       // 年度セレクト (2025年 〜 2032年)
       const selectYear = document.getElementById('select-year');
@@ -1803,25 +1891,12 @@
 
       // 月セレクト (1月 〜 12月)
       const selectMonth = document.getElementById('select-month');
-      const monthTabs = document.getElementById('month-tabs');
-
       for (let m = 1; m <= 12; m++) {
         const opt = document.createElement('option');
         opt.value = String(m);
         opt.textContent = `${m}月`;
         if (m === currentMonth) opt.selected = true;
         selectMonth.appendChild(opt);
-
-        const tabBtn = document.createElement('button');
-        tabBtn.type = 'button';
-        tabBtn.dataset.month = String(m);
-        tabBtn.textContent = `${m}月`;
-        tabBtn.addEventListener('click', () => {
-          currentMonth = m;
-          saveLastYearMonth();
-          renderCalendar();
-        });
-        monthTabs.appendChild(tabBtn);
       }
 
       selectMonth.addEventListener('change', (e) => {
@@ -1981,12 +2056,13 @@
         );
       });
 
-      // PDF出力ボタン
+      // PDF出力ボタン（編集モード時のみ有効）
       document.getElementById('btn-print-pdf').addEventListener('click', triggerPrintPdf);
       document.getElementById('btn-download-pdf').addEventListener('click', triggerDirectDownloadPdf);
 
-      // JSONバックアップ保存・復元
+      // JSONバックアップ保存・復元（編集モード時のみ有効）
       document.getElementById('btn-export-json').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
         const payload = {
           exportedAt: new Date().toISOString(),
           staffList,
@@ -2027,12 +2103,16 @@
         e.target.value = '';
       });
 
-      // Escキーでポップアップやモーダルを閉じる
+      // Escキーでポップアップやモーダル、閲覧ハイライトを閉じる
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           closePopover();
           closeTimeEditModal();
           closeStaffManageModal();
+          if (appMode === 'readonly' && readonlyHighlightedStaff) {
+            readonlyHighlightedStaff = null;
+            renderCalendar();
+          }
         }
       });
 
