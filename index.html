@@ -1,748 +1,2138 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>金庫引継計算</title>
-  <!-- Tailwind CSS の読み込み -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>準夜勤シフト管理カレンダー（年度・月別対応）</title>
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts (Inter & Noto Sans JP) -->
+  <!-- html2pdf.js (PDF直接ダウンロード対応) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     body {
       font-family: 'Inter', 'Noto Sans JP', sans-serif;
-      -webkit-tap-highlight-color: transparent;
+      background-color: #f1f5f9;
+      color: #1e293b;
     }
-    /* 数値入力のスピンボタン（上下矢印）を非表示にしてスッキリさせる */
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
+
+    /* Excelの罫線・週ブロック感を忠実に再現しつつモダンに整えたテーブルスタイル */
+    .shift-grid-table {
+      border-collapse: collapse;
+      width: 100%;
+      table-layout: fixed;
     }
-    input[type="number"] {
-      -moz-appearance: textfield;
+
+    .shift-grid-table th,
+    .shift-grid-table td {
+      border: 1px solid #94a3b8;
+    }
+
+    /* 週の区切り線を太くして視認性向上 */
+    .week-top-border td {
+      border-top: 2px solid #475569;
+    }
+    .week-bottom-border td {
+      border-bottom: 2px solid #475569;
+    }
+
+    /* 編集モード時のセルホバー＆クリック操作感 */
+    body:not(.mode-readonly) .staff-cell {
+      cursor: pointer;
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    body:not(.mode-readonly) .staff-cell:hover {
+      background-color: #e0f2fe !important;
+      box-shadow: inset 0 0 0 2px #0284c7;
+    }
+    body:not(.mode-readonly) .staff-cell.active-target {
+      background-color: #bae6fd !important;
+      box-shadow: inset 0 0 0 2px #0369a1;
+    }
+
+    body:not(.mode-readonly) .time-cell {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    body:not(.mode-readonly) .time-cell:hover {
+      background-color: #f1f5f9;
+      text-decoration: underline;
+    }
+
+    /* 閲覧のみモード時の社員セル操作＆ハイライト・ダーク表示 */
+    body.mode-readonly .time-cell {
+      cursor: default;
+    }
+    body.mode-readonly .staff-cell {
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    body.mode-readonly .staff-cell:hover {
+      box-shadow: inset 0 0 0 1.5px #64748b;
+    }
+    /* 選択された社員のセルをハイライト */
+    body.mode-readonly .staff-cell.readonly-highlighted {
+      background-color: #fef08a !important;
+      color: #854d0e !important;
+      box-shadow: inset 0 0 0 2.5px #eab308 !important;
+      font-weight: 800;
+    }
+    /* その他の社員・空欄セルをダーク表示 */
+    body.mode-readonly .staff-cell.readonly-dimmed {
+      background-color: #334155 !important;
+      color: #64748b !important;
+    }
+
+    /* パスワード入力エラー時のシェイクアニメーション */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+
+    /* A4横向き印刷・PDF出力用スタイル */
+    @page {
+      size: A4 landscape;
+      margin: 8mm;
+    }
+
+    @media print {
+      body {
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        margin: 0;
+        padding: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      .print-compact-header {
+        margin-bottom: 4px !important;
+        padding-bottom: 2px !important;
+      }
+      .shift-grid-table th {
+        padding-top: 2px !important;
+        padding-bottom: 2px !important;
+        font-size: 11px !important;
+      }
+      .date-header-cell {
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        font-size: 11px !important;
+      }
+      .slot-row td {
+        height: 19px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        font-size: 11px !important;
+      }
+      .print-summary-box {
+        margin-top: 6px !important;
+        padding: 4px 8px !important;
+        font-size: 10px !important;
+      }
     }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased min-h-screen pb-12">
+<body class="min-h-screen flex flex-col">
 
-  <!-- メインコンテナ（縦長スマホ画面に最適化） -->
-  <div id="appContainer" class="max-w-md mx-auto bg-white min-h-screen sm:min-h-0 sm:my-6 sm:rounded-2xl sm:shadow-lg overflow-hidden border border-slate-200">
-    
-    <!-- ヘッダー -->
-    <header class="bg-slate-800 text-white px-3.5 py-3 flex items-center justify-between sticky top-0 z-20 shadow-sm gap-2">
-      <div class="flex items-center gap-1.5 shrink-0">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <circle cx="12" cy="12" r="3"></circle>
-          <line x1="12" y1="7" x2="12" y2="9"></line>
-          <line x1="12" y1="15" x2="12" y2="17"></line>
-          <line x1="7" y1="12" x2="9" y2="12"></line>
-          <line x1="15" y1="12" x2="17" y2="12"></line>
-        </svg>
-        <h1 class="text-base sm:text-lg font-bold tracking-wide">金庫引継</h1>
+  <!-- 1. 起動時パスワード認証モーダル (最前面 z-60) -->
+  <div id="password-auth-modal" class="no-print fixed inset-0 z-[60] bg-slate-900/90 backdrop-blur-md flex flex-col items-center justify-center p-4">
+    <!-- パスワード設定画面の上の更新日表示 -->
+    <div class="mb-3 px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm backdrop-blur-xs">
+      更新日：2026年12月10日
+    </div>
+
+    <div id="password-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden transform transition-all">
+      <!-- ヘッダー -->
+      <div class="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base font-bold tracking-tight">準夜勤シフト管理カレンダー</h2>
+            <p class="text-xs text-slate-300 mt-0.5">アクセス認証が必要です</p>
+          </div>
+        </div>
       </div>
 
-      <!-- 右側ボタングループ（クリアー ＆ アプリ終了） -->
-      <div class="flex items-center gap-1.5">
-        <button 
-          type="button" 
-          id="clearBtn"
-          class="bg-rose-500 hover:bg-rose-600 active:bg-rose-700 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm transition-colors flex items-center gap-1 shrink-0"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 6h18"></path>
-            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
-          </svg>
-          クリアー
-        </button>
-
-        <button 
-          type="button" 
-          id="exitAppBtn"
-          class="bg-slate-600 hover:bg-slate-500 active:bg-slate-700 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm border border-slate-500 transition-colors flex items-center gap-1 shrink-0"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-            <polyline points="16 17 21 12 16 7"></polyline>
-            <line x1="21" y1="12" x2="9" y2="12"></line>
-          </svg>
-          アプリ終了
-        </button>
-      </div>
-    </header>
-
-    <!-- 上部サマリーエリア（設定金額・現在合計・過不足） -->
-    <section class="bg-slate-50 p-4 border-b border-slate-200 space-y-3">
-      
-      <!-- 設定金額（初期値390,000円・変更可能） -->
-      <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+      <!-- パスワード入力フォーム -->
+      <form id="form-password-auth" class="p-6 space-y-4">
         <div>
-          <label for="targetAmount" class="block text-xs font-bold text-slate-500">設定金額（変更可）</label>
-          <span class="text-[11px] text-slate-400">初期値: 390,000円</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <input 
-            type="number" 
-            id="targetAmount" 
-            value="390000" 
+          <label for="input-app-password" class="block text-xs font-bold text-slate-700 mb-1.5">
+            パスワードを入力してください
+          </label>
+          <input
+            type="password"
+            id="input-app-password"
             inputmode="numeric"
-            class="w-32 text-right font-bold text-lg text-slate-800 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
-          >
-          <span class="text-sm font-bold text-slate-600">円</span>
+            maxlength="12"
+            placeholder="••••"
+            autocomplete="off"
+            class="w-full px-4 py-3 text-center text-xl font-bold tracking-[0.4em] border-2 border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition"
+            required
+          />
+          <p id="password-error-msg" class="hidden mt-2 text-xs font-bold text-red-600 flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>パスワードが正しくありません。再度入力してください。</span>
+          </p>
         </div>
-      </div>
 
-      <!-- 合計金額 ＆ 過不足差額 -->
-      <div class="grid grid-cols-2 gap-2.5">
-        <!-- 現在合計 -->
-        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-          <div class="text-xs font-bold text-slate-500 mb-1">合計金額</div>
-          <div class="text-right">
-            <span id="totalAmountDisplay" class="text-xl font-bold text-slate-900 tracking-tight">0</span>
-            <span class="text-xs font-bold text-slate-600 ml-0.5">円</span>
+        <div class="pt-1 flex items-center gap-2.5">
+          <button type="button" id="btn-password-exit" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 hover:border-red-300 font-bold text-sm transition">
+            終了
+          </button>
+          <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+            <span>ロック解除</span>
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. 起動時モード選択ポップアップモーダル -->
+  <div id="startup-mode-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden transform transition-all">
+      <!-- ヘッダー -->
+      <div class="bg-gradient-to-r from-blue-700 to-indigo-800 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
           </div>
-        </div>
-
-        <!-- 差額（過不足） -->
-        <div id="diffCard" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm transition-colors">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs font-bold text-slate-500">差額（過不足）</span>
-            <span id="diffBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">未入力</span>
-          </div>
-          <div class="text-right">
-            <span id="diffAmountDisplay" class="text-xl font-bold text-slate-700 tracking-tight">-390,000</span>
-            <span class="text-xs font-bold text-slate-600 ml-0.5">円</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 金種入力テーブル -->
-    <main class="p-3 sm:p-4">
-      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-        <!-- テーブルヘッダー -->
-        <div class="grid grid-cols-12 bg-slate-100 text-slate-600 text-xs font-bold py-2.5 px-2.5 border-b border-slate-200">
-          <div class="col-span-3">金種</div>
-          <div class="col-span-6 text-center">枚数 / 本数</div>
-          <div class="col-span-3 text-right">金額</div>
-        </div>
-
-        <!-- 金種リスト（JavaScriptで動的生成） -->
-        <div id="denominationList" class="divide-y divide-slate-100">
-          <!-- 行がここに入ります -->
-        </div>
-
-        <!-- バラ銭入力行（1円の下に配置・金額直接入力） -->
-        <div class="grid grid-cols-12 items-center py-2.5 px-2.5 bg-emerald-50/40 border-t border-slate-200">
-          <div class="col-span-4 pr-1">
-            <div class="font-bold text-slate-800 text-sm sm:text-base leading-tight">バラ銭</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">端数の金額</div>
-          </div>
-          <div class="col-span-8 flex items-center justify-end gap-1.5">
-            <input 
-              type="number" 
-              id="looseCoinsInput" 
-              inputmode="numeric" 
-              min="0"
-              placeholder="0"
-              class="qty-input w-32 sm:w-36 text-right font-bold text-lg text-slate-900 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-            >
-            <span class="text-xs font-bold text-slate-600">円</span>
-          </div>
-        </div>
-
-        <!-- テーブルフッター（合計行） -->
-        <div class="grid grid-cols-12 bg-slate-800 text-white py-3 px-3 items-center">
-          <div class="col-span-6 text-sm font-bold">総合計</div>
-          <div class="col-span-6 text-right">
-            <span id="footerTotalDisplay" class="text-lg font-bold tracking-tight">0</span>
-            <span class="text-xs font-medium ml-1">円</span>
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">準夜勤シフト管理カレンダー</h2>
+            <p class="text-xs text-blue-100 mt-0.5">操作モードを選択して「確定」を押してください</p>
           </div>
         </div>
       </div>
 
-      <!-- LINE送信用コピーボタンエリア -->
-      <div class="mt-4">
-        <button 
-          type="button" 
-          id="copyLineBtn"
-          class="w-full bg-[#06C755] hover:bg-[#05b34c] active:bg-[#049e43] text-white font-bold py-3.5 px-4 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 text-base"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      <!-- モード選択エリア（説明文を削除しシンプルに構成） -->
+      <div class="p-6 space-y-3">
+        <!-- 閲覧のみ -->
+        <label id="card-mode-readonly" class="flex items-center gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="readonly" checked class="w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 text-base">閲覧のみ</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">入力ロック</span>
+          </div>
+        </label>
+
+        <!-- 編集 -->
+        <label id="card-mode-edit" class="flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none">
+          <input type="radio" name="app-mode" value="edit" class="w-4 h-4 text-blue-600 focus:ring-blue-500" />
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 text-base">編集</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">入力可能</span>
+          </div>
+        </label>
+      </div>
+
+      <!-- フッターボタン（終了・確定） -->
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <button type="button" id="btn-startup-exit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-300 hover:border-red-300 font-bold text-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
           </svg>
-          結果をコピー（LINE送信用）
+          <span>終了</span>
         </button>
-      </div>
 
-      <!-- 補足メモ -->
-      <p class="text-xs text-slate-400 mt-3 text-center">
-        ※ 100円以下は「本数（1本＝50枚分）」のみで計算します
-      </p>
-    </main>
-
-  </div>
-
-  <!-- アプリ終了後の待機・終了画面（ブラウザ仕様でタブを閉じられない場合の表示） -->
-  <div id="exitedScreen" class="fixed inset-0 bg-slate-900 text-white z-40 hidden flex-col items-center justify-center p-6 text-center">
-    <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-4 shadow-lg">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-        <polyline points="22 4 12 14.01 9 11.01"></polyline>
-      </svg>
-    </div>
-    <h2 class="text-xl font-bold mb-2">アプリを終了しました</h2>
-    <p class="text-sm text-slate-400 mb-8 max-w-xs leading-relaxed">
-      ブラウザの「×」ボタンまたはホームボタンで画面を閉じてください。
-    </p>
-    <button 
-      type="button" 
-      id="reopenAppBtn"
-      class="bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 border border-slate-600 font-bold text-sm px-6 py-3 rounded-xl transition-colors"
-    >
-      アプリに戻る
-    </button>
-  </div>
-
-  <!-- 入力クリアー確認ダイアログ -->
-  <div id="confirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 transition-opacity">
-    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl border border-slate-100 transform transition-all">
-      <h2 class="text-base font-bold text-slate-800 mb-2">入力のクリアー</h2>
-      <p class="text-sm text-slate-600 mb-5 leading-relaxed">
-        入力した「枚数」「本数」「バラ銭」をすべて削除して初期化しますか？<br>
-        <span class="text-xs text-slate-400">（※設定金額は維持されます）</span>
-      </p>
-      <div class="flex gap-2.5">
-        <button 
-          type="button" 
-          id="cancelClearBtn"
-          class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-colors"
-        >
-          キャンセル
-        </button>
-        <button 
-          type="button" 
-          id="executeClearBtn"
-          class="flex-1 py-2.5 px-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm shadow-sm transition-colors"
-        >
-          削除する
+        <button type="button" id="btn-startup-confirm" class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+          <span>確定してシフト表へ進む</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
         </button>
       </div>
     </div>
   </div>
 
-  <!-- アプリ終了確認ダイアログ -->
-  <div id="exitConfirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 transition-opacity">
-    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl border border-slate-100 transform transition-all">
-      <h2 class="text-base font-bold text-slate-800 mb-2">アプリの終了</h2>
-      <p class="text-sm text-slate-600 mb-5 leading-relaxed">
-        金庫引継計算アプリを終了しますか？<br>
-        <span class="text-xs text-slate-400">（※現在の入力内容は自動保存されています）</span>
-      </p>
-      <div class="flex gap-2.5">
-        <button 
-          type="button" 
-          id="cancelExitBtn"
-          class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-colors"
-        >
-          キャンセル
+  <!-- トップナビゲーション / コントロールバー (印刷時非表示) -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- アプリタイトル ＆ 現在のモードバッジ -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">準夜勤シフト管理カレンダー</h1>
+            <span id="current-mode-badge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-700">
+              閲覧のみ
+            </span>
+          </div>
+          <p id="header-subtitle" class="text-xs text-slate-500 hidden sm:block">現在「閲覧のみ」モードです（社員名を選択するとハイライト表示されます）</p>
+        </div>
+      </div>
+
+      <!-- 年度・月切り替えコントロール -->
+      <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="btn-prev-month" title="前月へ" class="p-2 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
         </button>
-        <button 
-          type="button" 
-          id="executeExitBtn"
-          class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm shadow-sm transition-colors"
-        >
-          終了する
+
+        <select id="select-year" aria-label="年度選択" class="bg-white border border-slate-300 text-slate-800 font-bold text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <!-- JSで2025〜2032を生成 -->
+        </select>
+
+        <select id="select-month" aria-label="月選択" class="bg-white border border-slate-300 text-slate-800 font-bold text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <!-- JSで1月〜12月を生成 -->
+        </select>
+
+        <button id="btn-next-month" title="翌月へ" class="p-2 rounded-lg hover:bg-white hover:shadow-sm text-slate-700 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- アクションボタン群 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 戻るボタン（最初のポップアップへ戻る） -->
+        <button id="btn-back-to-mode" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 font-bold text-xs sm:text-sm transition" title="最初のモード選択画面へ戻ります">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>戻る</span>
+        </button>
+
+        <!-- 社員リスト管理（編集モード時のみ有効） -->
+        <button id="btn-open-staff-modal" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 font-semibold text-xs sm:text-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>社員リスト管理</span>
+          <span id="staff-count-badge" class="ml-0.5 px-1.5 py-0.2 bg-emerald-600 text-white text-xs rounded-full">9</span>
+        </button>
+
+        <!-- 初期化ボタン（当月のシフトに入っている社員をすべて空欄にする） -->
+        <button id="btn-reset-month" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-300 font-medium text-xs sm:text-sm transition" title="この月のシフトに入っている社員をすべて空欄にします">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>初期化</span>
+        </button>
+
+        <!-- PDF出力（印刷ダイアログ：編集モード時のみ表示） -->
+        <button id="btn-print-pdf" class="edit-only-control inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-semibold text-xs sm:text-sm shadow-sm transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>PDF出力（印刷）</span>
+        </button>
+
+        <!-- PDF直接保存ボタン（編集モード時のみ表示） -->
+        <button id="btn-download-pdf" class="edit-only-control inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold text-xs sm:text-sm transition" title="PDFファイルを直接ダウンロードします">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span class="hidden sm:inline">PDF保存</span>
+        </button>
+
+        <!-- 終了ボタン（編集内容を自動保存してアプリを閉じる） -->
+        <button id="btn-app-exit" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200 hover:bg-red-600 hover:text-white font-bold text-xs sm:text-sm transition" title="編集内容を自動保存してアプリを終了します">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          <span>終了</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- サブバー（1月〜12月タブは削除済み。編集モード時のみ自動保存・JSON操作を表示） -->
+    <div id="header-subbar" class="edit-only-control bg-slate-50 border-t border-slate-200 px-3 sm:px-6 py-1.5">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-end gap-2 text-xs text-slate-500">
+        <span id="autosave-indicator" class="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          自動保存有効
+        </span>
+        <button id="btn-export-json" class="hover:text-blue-600 underline">データ保存(JSON)</button>
+        <span>|</span>
+        <label id="label-import-json" class="hover:text-blue-600 underline cursor-pointer">
+          復元(JSON)
+          <input type="file" id="input-import-json" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ（A4横向き印刷対象エリア） -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-2 sm:px-6 py-4">
+    <div id="print-area" class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-5">
+      
+      <!-- シフト表ヘッダー（印刷時にも表示されるタイトル行） -->
+      <div class="print-compact-header flex flex-wrap items-end justify-between border-b-2 border-slate-800 pb-2 mb-3 gap-2">
+        <div class="flex items-baseline gap-3">
+          <h2 id="calendar-heading" class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            2026年 12月 準夜勤シフト表
+          </h2>
+          <span id="calendar-period-sub" class="text-xs sm:text-sm text-slate-500 font-medium">
+            （月曜始まり / 時間枠: 21～1・21～2・21～7）
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <!-- 閲覧モードで社員選択中のみ表示されるハイライト解除ボタン -->
+          <button type="button" id="btn-clear-readonly-highlight" class="no-print hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs transition">
+            <span id="readonly-highlight-label">選択中</span>
+            <span>× 解除</span>
+          </button>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-sm bg-blue-100 border border-blue-400 inline-block"></span>土曜
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-400 inline-block"></span>日曜・祝日
+          </span>
+          <span class="no-print text-slate-400">|</span>
+          <span id="table-mode-hint" class="no-print text-slate-600 font-medium">※社員名クリックでハイライト表示</span>
+        </div>
+      </div>
+
+      <!-- カレンダーグリッドテーブル（横スクロール対応） -->
+      <div class="overflow-x-auto">
+        <table class="shift-grid-table min-w-[860px]" id="shift-table">
+          <colgroup>
+            <!-- 7曜日 × 2サブカラム（時間: 5.8% + 氏名: 8.485% = 各曜日 14.285%）で14列を厳密固定 -->
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+            <col style="width: 5.8%;"><col style="width: 8.485%;">
+          </colgroup>
+          <thead>
+            <tr class="text-center text-xs sm:text-sm font-bold">
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">月</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">火</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">水</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">木</th>
+              <th colspan="2" class="py-2 bg-slate-100 text-slate-800">金</th>
+              <th colspan="2" class="py-2 bg-blue-100 text-blue-800">土</th>
+              <th colspan="2" class="py-2 bg-red-100 text-red-800">日</th>
+            </tr>
+          </thead>
+          <tbody id="calendar-body">
+            <!-- JSで週ごとの行を動的生成 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- スタッフ別出勤回数・勤務時間サマリー（自動集計） -->
+      <div class="print-summary-box mt-4 pt-3 border-t border-slate-200 bg-slate-50/70 rounded-lg p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h3 class="text-xs sm:text-sm font-bold text-slate-700 flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <span id="summary-title">2026年 12月 スタッフ別出勤回数・勤務時間集計（当月日付分）</span>
+          </h3>
+          <span class="text-[11px] text-slate-500">※複数名表記（例: 多田・中野）は各個人にも自動加算されます</span>
+        </div>
+        <div id="staff-summary-list" class="flex flex-wrap gap-2">
+          <!-- JSで集計バッジを表示 -->
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- セルクリック時の「社員選択ポップアップ」 -->
+  <div id="staff-picker-popover" class="no-print hidden fixed z-50 w-72 sm:w-80 bg-white rounded-xl shadow-2xl border border-slate-300 overflow-hidden transition-opacity duration-150">
+    <div class="bg-slate-800 text-white px-3.5 py-2.5 flex items-center justify-between">
+      <div>
+        <div id="popover-date-label" class="text-xs font-bold text-blue-200">2026年12月1日（火）</div>
+        <div id="popover-slot-label" class="text-sm font-bold">時間帯: 21～7 の担当者を選択</div>
+      </div>
+      <button id="btn-close-popover" class="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-slate-700 transition" aria-label="閉じる">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-3">
+      <!-- 登録社員ボタン一覧 -->
+      <div class="text-[11px] font-semibold text-slate-500 mb-1.5">社員リストから選択（ワンクリック入力）</div>
+      <div id="popover-staff-buttons" class="grid grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-0.5">
+        <!-- JSでボタン生成 -->
+      </div>
+
+      <!-- クリア（空欄）ボタン -->
+      <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-2">
+        <button id="btn-clear-slot" class="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 border border-slate-200 hover:border-red-200 text-xs font-semibold transition flex items-center justify-center gap-1">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>空欄にする（クリア）</span>
+        </button>
+      </div>
+
+      <!-- その場で新規社員を追加して入力 -->
+      <form id="form-quick-add-staff" class="mt-2.5 pt-2.5 border-t border-slate-200">
+        <label class="block text-[11px] font-semibold text-slate-600 mb-1">＋ 新しい社員を追加してそのまま入力</label>
+        <div class="flex gap-1.5">
+          <input type="text" id="input-quick-staff-name" placeholder="例: 好川 / 山下" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button type="submit" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shrink-0 transition">
+            追加・入力
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 時間帯ラベル編集用ミニポップアップ -->
+  <div id="time-edit-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-xs overflow-hidden">
+      <div class="px-4 py-3 bg-slate-800 text-white font-bold text-sm flex justify-between items-center">
+        <span>勤務時間帯の編集</span>
+        <button id="btn-close-time-modal" class="text-slate-300 hover:text-white">&times;</button>
+      </div>
+      <form id="form-edit-time" class="p-4 space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">時間帯表記（例: 21～1, 21～2, 21～7, 22～6）</label>
+          <input type="text" id="input-edit-time" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500" required />
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～1">21～1</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～2">21～2</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="21～7">21～7</button>
+          <button type="button" class="time-preset-btn px-2 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" data-val="22～7">22～7</button>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-time-modal" class="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
+          <button type="submit" class="px-4 py-1.5 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 社員リスト管理モーダル -->
+  <div id="staff-manage-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <h3 class="font-bold text-base">社員リスト管理（追加・並び替え・削除）</h3>
+        </div>
+        <button id="btn-close-staff-modal" class="p-1 rounded-lg hover:bg-white/20 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 新規社員追加フォーム -->
+      <form id="form-add-staff-modal" class="p-4 bg-slate-50 border-b border-slate-200">
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">新しいスタッフを追加</label>
+        <div class="flex flex-wrap sm:flex-nowrap gap-2">
+          <input type="text" id="input-new-staff-name" placeholder="氏名を入力（例: 好川、山下、佐藤・鈴木）" class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white" required />
+          <select id="select-new-staff-color" class="px-2.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="blue">ブルー</option>
+            <option value="emerald">グリーン</option>
+            <option value="amber">オレンジ</option>
+            <option value="purple">パープル</option>
+            <option value="rose">ローズ</option>
+            <option value="cyan">シアン</option>
+            <option value="indigo">インディゴ</option>
+            <option value="slate">グレー</option>
+          </select>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-xs transition shrink-0">
+            ＋ 追加
+          </button>
+        </div>
+      </form>
+
+      <!-- 登録済み社員リスト -->
+      <div class="p-4 overflow-y-auto flex-1 space-y-2" id="modal-staff-list">
+        <!-- JSで一覧描画 -->
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button id="btn-reset-default-staff" class="text-xs text-slate-500 hover:text-red-600 underline">
+          初期社員リストに戻す
+        </button>
+        <button id="btn-done-staff-modal" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold rounded-lg transition">
+          完了して閉じる
         </button>
       </div>
     </div>
   </div>
 
-  <!-- 完了トースト通知 -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50 whitespace-nowrap">
-    入力内容をクリアしました
+  <!-- 確認ダイアログ（confirm()の代替カスタムモーダル。「はい」「いいえ」対応） -->
+  <div id="custom-confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="p-5">
+        <h4 id="confirm-title" class="text-base font-bold text-slate-800 mb-2">確認</h4>
+        <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button id="btn-confirm-cancel" class="px-4 py-2 rounded-lg text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition">いいえ</button>
+        <button id="btn-confirm-ok" class="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">はい</button>
+      </div>
+    </div>
   </div>
+
+  <!-- トースト通知 -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script>
     /**
-     * 金種データ定義
-     * ・10,000円〜500円：単位は「枚」、1単位あたりの金額は額面通り
-     * ・100円〜1円：単位は「本」（棒金＝50枚分）、1本あたりの金額は額面×50
+     * 準夜勤シフト管理カレンダー アプリケーションロジック
+     * 更新日：2026年12月10日（JSONデータ復元済み）
      */
-    const DENOMINATIONS = [
-      { id: 'd10000', label: '10,000円', unitValue: 10000, unitLabel: '枚', subLabel: '' },
-      { id: 'd5000',  label: '5,000円',  unitValue: 5000,  unitLabel: '枚', subLabel: '' },
-      { id: 'd1000',  label: '1,000円',  unitValue: 1000,  unitLabel: '枚', subLabel: '' },
-      { id: 'd500',   label: '500円',    unitValue: 500,   unitLabel: '枚', subLabel: '' },
-      { id: 'd100',   label: '100円',    unitValue: 5000,  unitLabel: '本', subLabel: '1本=5,000円' },
-      { id: 'd50',    label: '50円',     unitValue: 2500,  unitLabel: '本', subLabel: '1本=2,500円' },
-      { id: 'd10',    label: '10円',     unitValue: 500,   unitLabel: '本', subLabel: '1本=500円' },
-      { id: 'd5',     label: '5円',      unitValue: 250,   unitLabel: '本', subLabel: '1本=250円' },
-      { id: 'd1',     label: '1円',      unitValue: 50,    unitLabel: '本', subLabel: '1本=50円' }
+
+    // =========================================================================
+    // 1. 定数・初期データ定義（復元JSONデータ組み込み）
+    // =========================================================================
+    const APP_PASSWORD        = '2357';
+    const DATA_REVISION_TAG   = '2026-12-10-restored-v1';
+    const STORAGE_KEY_SHIFTS  = 'night_shift_calendar_data_v1';
+    const STORAGE_KEY_STAFF   = 'night_shift_staff_list_v1';
+    const STORAGE_KEY_LAST_YM = 'night_shift_last_ym_v1';
+    const STORAGE_KEY_REV     = 'night_shift_data_revision_v1';
+
+    // バッジカラー定義（視認性の高い淡色背景＋濃色テキスト）
+    const COLOR_PALETTE = {
+      blue:    { label: 'ブルー',     bg: 'bg-blue-50',    text: 'text-blue-900',    border: 'border-blue-200',    dot: '#3b82f6' },
+      emerald: { label: 'グリーン',   bg: 'bg-emerald-50', text: 'text-emerald-900', border: 'border-emerald-200', dot: '#10b981' },
+      amber:   { label: 'オレンジ',   bg: 'bg-amber-50',   text: 'text-amber-900',   border: 'border-amber-200',   dot: '#f59e0b' },
+      purple:  { label: 'パープル',   bg: 'bg-purple-50',  text: 'text-purple-900',  border: 'border-purple-200',  dot: '#8b5cf6' },
+      rose:    { label: 'ローズ',     bg: 'bg-rose-50',    text: 'text-rose-900',    border: 'border-rose-200',    dot: '#f43f5e' },
+      cyan:    { label: 'シアン',     bg: 'bg-cyan-50',    text: 'text-cyan-900',    border: 'border-cyan-200',    dot: '#06b6d4' },
+      indigo:  { label: 'インディゴ', bg: 'bg-indigo-50',  text: 'text-indigo-900',  border: 'border-indigo-200',  dot: '#6366f1' },
+      slate:   { label: 'グレー',     bg: 'bg-slate-100',  text: 'text-slate-800',   border: 'border-slate-300',   dot: '#64748b' }
+    };
+    const COLOR_KEYS = Object.keys(COLOR_PALETTE);
+
+    // 復元された社員リスト（9名）
+    const RESTORED_STAFF_LIST = [
+      { id: "stf_1", name: "高田", color: "blue" },
+      { id: "stf_2", name: "津村", color: "emerald" },
+      { id: "stf_3", name: "佐野", color: "amber" },
+      { id: "stf_4", name: "中野", color: "purple" },
+      { id: "stf_5", name: "永井", color: "cyan" },
+      { id: "stf_6", name: "田中", color: "rose" },
+      { id: "stf_1796787940663", name: "多田", color: "blue" },
+      { id: "stf_8", name: "多田・佐野", color: "slate" },
+      { id: "stf_7", name: "多田・中野", color: "indigo" }
     ];
 
-    const STORAGE_KEY = 'safe_handover_data_v1';
+    // 復元されたシフトデータ（2026年9月28日〜2027年1月31日）
+    const RESTORED_SHIFT_STORE = {
+      "2026-12-28": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-29": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-30": [{ "time": "21～1", "staff": "津村" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-31": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-04": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2027-01-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2027-01-31": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-30": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-01": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-02": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-03": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-04": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-07": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-08": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-09": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-10": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-11": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-14": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-15": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-16": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-17": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-18": [{ "time": "21～1", "staff": "多田" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "佐野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-21": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-22": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-23": [{ "time": "21～1", "staff": "中野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-24": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-25": [{ "time": "21～1", "staff": "佐野" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "田中" }],
+      "2026-12-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "多田" }, { "time": "21～7", "staff": "高田" }],
+      "2026-12-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "中野" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-31": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-04": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-26": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-27": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-11-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-11-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-09-28": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-09-29": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-09-30": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-01": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-02": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-03": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-04": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-05": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-06": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-07": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-08": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-09": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-10": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-11": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-12": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-13": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-14": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-15": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-16": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-17": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-18": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-19": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-20": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-21": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-22": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "津村" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-23": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }],
+      "2026-10-24": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "高田" }],
+      "2026-10-25": [{ "time": "21～1", "staff": "" }, { "time": "21～2", "staff": "" }, { "time": "21～7", "staff": "田中" }]
+    };
 
-    // DOM要素の取得
-    const listContainer = document.getElementById('denominationList');
-    const targetAmountInput = document.getElementById('targetAmount');
-    const looseCoinsInput = document.getElementById('looseCoinsInput');
-    const totalAmountDisplay = document.getElementById('totalAmountDisplay');
-    const footerTotalDisplay = document.getElementById('footerTotalDisplay');
-    const diffAmountDisplay = document.getElementById('diffAmountDisplay');
-    const diffCard = document.getElementById('diffCard');
-    const diffBadge = document.getElementById('diffBadge');
-    
-    const copyLineBtn = document.getElementById('copyLineBtn');
-    const clearBtn = document.getElementById('clearBtn');
-    const confirmModal = document.getElementById('confirmModal');
-    const cancelClearBtn = document.getElementById('cancelClearBtn');
-    const executeClearBtn = document.getElementById('executeClearBtn');
+    // 日本の祝日データ（2026〜2030年対応）
+    const JAPAN_HOLIDAYS = {
+      // 2026年
+      '2026-01-01': '元日',
+      '2026-01-12': '成人の日',
+      '2026-02-11': '建国記念の日',
+      '2026-02-23': '天皇誕生日',
+      '2026-03-20': '春分の日',
+      '2026-04-29': '昭和の日',
+      '2026-05-03': '憲法記念日',
+      '2026-05-04': 'みどりの日',
+      '2026-05-05': 'こどもの日',
+      '2026-05-06': '振替休日',
+      '2026-07-20': '海の日',
+      '2026-08-11': '山の日',
+      '2026-09-21': '敬老の日',
+      '2026-09-22': '国民の休日',
+      '2026-09-23': '秋分の日',
+      '2026-10-12': 'スポーツの日',
+      '2026-11-03': '文化の日',
+      '2026-11-23': '勤労感謝の日',
 
-    // アプリ終了関連DOM要素
-    const exitAppBtn = document.getElementById('exitAppBtn');
-    const exitConfirmModal = document.getElementById('exitConfirmModal');
-    const cancelExitBtn = document.getElementById('cancelExitBtn');
-    const executeExitBtn = document.getElementById('executeExitBtn');
-    const exitedScreen = document.getElementById('exitedScreen');
-    const reopenAppBtn = document.getElementById('reopenAppBtn');
+      // 2027年
+      '2027-01-01': '元日',
+      '2027-01-11': '成人の日',
+      '2027-02-11': '建国記念の日',
+      '2027-02-23': '天皇誕生日',
+      '2027-03-21': '春分の日',
+      '2027-03-22': '振替休日',
+      '2027-04-29': '昭和の日',
+      '2027-05-03': '憲法記念日',
+      '2027-05-04': 'みどりの日',
+      '2027-05-05': 'こどもの日',
+      '2027-07-19': '海の日',
+      '2027-08-11': '山の日',
+      '2027-09-20': '敬老の日',
+      '2027-09-23': '秋分の日',
+      '2027-10-11': 'スポーツの日',
+      '2027-11-03': '文化の日',
+      '2027-11-23': '勤労感謝の日',
 
-    const toast = document.getElementById('toast');
+      // 2028年
+      '2028-01-01': '元日',
+      '2028-01-10': '成人の日',
+      '2028-02-11': '建国記念の日',
+      '2028-02-23': '天皇誕生日',
+      '2028-03-20': '春分の日',
+      '2028-04-29': '昭和の日',
+      '2028-05-03': '憲法記念日',
+      '2028-05-04': 'みどりの日',
+      '2028-05-05': 'こどもの日',
+      '2028-07-17': '海の日',
+      '2028-08-11': '山の日',
+      '2028-09-18': '敬老の日',
+      '2028-09-22': '秋分の日',
+      '2028-10-09': 'スポーツの日',
+      '2028-11-03': '文化の日',
+      '2028-11-23': '勤労感謝の日',
 
-    /**
-     * 数値を3桁カンマ区切りにフォーマット
-     */
-    function formatNumber(num) {
-      return num.toLocaleString('ja-JP');
+      // 2029年
+      '2029-01-01': '元日',
+      '2029-01-08': '成人の日',
+      '2029-02-11': '建国記念の日',
+      '2029-02-12': '振替休日',
+      '2029-02-23': '天皇誕生日',
+      '2029-03-20': '春分の日',
+      '2029-04-29': '昭和の日',
+      '2029-04-30': '振替休日',
+      '2029-05-03': '憲法記念日',
+      '2029-05-04': 'みどりの日',
+      '2029-05-05': 'こどもの日',
+      '2029-07-16': '海の日',
+      '2029-08-11': '山の日',
+      '2029-09-17': '敬老の日',
+      '2029-09-23': '秋分の日',
+      '2029-09-24': '振替休日',
+      '2029-10-08': 'スポーツの日',
+      '2029-11-03': '文化の日',
+      '2029-11-23': '勤労感謝の日',
+
+      // 2030年
+      '2030-01-01': '元日',
+      '2030-01-14': '成人の日',
+      '2030-02-11': '建国記念の日',
+      '2030-02-23': '天皇誕生日',
+      '2030-03-20': '春分の日',
+      '2030-04-29': '昭和の日',
+      '2030-05-03': '憲法記念日',
+      '2030-05-04': 'みどりの日',
+      '2030-05-05': 'こどもの日',
+      '2030-05-06': '振替休日',
+      '2030-07-15': '海の日',
+      '2030-08-11': '山の日',
+      '2030-08-12': '振替休日',
+      '2030-09-16': '敬老の日',
+      '2030-09-23': '秋分の日',
+      '2030-10-14': 'スポーツの日',
+      '2030-11-03': '文化の日',
+      '2030-11-04': '振替休日',
+      '2030-11-23': '勤労感謝の日'
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態管理
+    // =========================================================================
+    let currentYear = 2026;
+    let currentMonth = 12; // 2026年12月をデフォルト表示
+    let appMode = 'readonly'; // 'readonly'（閲覧のみ） | 'edit'（編集）
+    let staffList = [];
+    let shiftStore = {};
+
+    // 閲覧モード時に選択中の社員名（ハイライト対象）
+    let readonlyHighlightedStaff = null;
+
+    // 現在ポップアップで編集中のターゲット
+    let activeTarget = null;
+    let activeTimeTarget = null;
+
+    // =========================================================================
+    // 3. ユーティリティ・保存・モード制御関数
+    // =========================================================================
+
+    function formatDateKey(year, month, day) {
+      const m = String(month).padStart(2, '0');
+      const d = String(day).padStart(2, '0');
+      return `${year}-${m}-${d}`;
+    }
+
+    function getDefaultSlotsForDayOfWeek(dayOfWeek) {
+      if (dayOfWeek >= 1 && dayOfWeek <= 4) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '津村' },
+          { time: '21～7', staff: '高田' }
+        ];
+      } else if (dayOfWeek === 5) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '田中' }
+        ];
+      } else if (dayOfWeek === 6) {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '高田' }
+        ];
+      } else {
+        return [
+          { time: '21～1', staff: '' },
+          { time: '21～2', staff: '' },
+          { time: '21～7', staff: '田中' }
+        ];
+      }
+    }
+
+    function getSlotsForDate(dateObj) {
+      const key = formatDateKey(dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
+      if (!shiftStore[key]) {
+        shiftStore[key] = getDefaultSlotsForDayOfWeek(dateObj.getDay());
+      }
+      return shiftStore[key];
+    }
+
+    function calcHoursFromTimeStr(timeStr) {
+      if (!timeStr) return 0;
+      const normalized = timeStr.replace(/[~〜\-−]/g, '～');
+      const parts = normalized.split('～');
+      if (parts.length !== 2) return 0;
+      const start = parseFloat(parts[0]);
+      const end = parseFloat(parts[1]);
+      if (isNaN(start) || isNaN(end)) return 0;
+      return end < start ? (24 - start + end) : (end - start);
+    }
+
+    function getStaffColorConfig(staffName) {
+      if (!staffName) return null;
+      const found = staffList.find(s => s.name === staffName);
+      if (found && COLOR_PALETTE[found.color]) {
+        return COLOR_PALETTE[found.color];
+      }
+      let hash = 0;
+      for (let i = 0; i < staffName.length; i++) {
+        hash = staffName.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const key = COLOR_KEYS[Math.abs(hash) % COLOR_KEYS.length];
+      return COLOR_PALETTE[key];
     }
 
     /**
-     * 金種リストのHTMLを生成して描画（左右に - / + ボタンを配置）
+     * 閲覧モードで選択した社員名とセルの担当者が一致するか判定する
+     * （例：「多田」を選択した場合、「多田」および「多田・佐野」「多田・中野」もハイライト対象にする）
      */
-    function renderRows() {
-      listContainer.innerHTML = '';
+    function isStaffMatchedForHighlight(cellStaffName, selectedStaffName) {
+      if (!cellStaffName || !selectedStaffName) return false;
+      if (cellStaffName === selectedStaffName) return true;
+      const cellParts = cellStaffName.split(/[・\/／,、\s]+/);
+      const selectedParts = selectedStaffName.split(/[・\/／,、\s]+/);
+      return cellParts.some(p => p && selectedParts.includes(p));
+    }
 
-      DENOMINATIONS.forEach((item, index) => {
-        const isRoll = item.unitLabel === '本';
+    /**
+     * 閲覧モードでの社員ハイライト状態を切り替える
+     */
+    function toggleReadonlyHighlight(staffName) {
+      if (appMode !== 'readonly') return;
+      const trimmed = (staffName || '').trim();
+      if (!trimmed) {
+        readonlyHighlightedStaff = null;
+      } else if (readonlyHighlightedStaff === trimmed) {
+        readonlyHighlightedStaff = null;
+      } else {
+        readonlyHighlightedStaff = trimmed;
+      }
+      renderCalendar();
+    }
+
+    /**
+     * 現在開いている・編集している年度と月をローカルストレージに保存する
+     */
+    function saveLastYearMonth() {
+      try {
+        localStorage.setItem(STORAGE_KEY_LAST_YM, JSON.stringify({
+          year: currentYear,
+          month: currentMonth
+        }));
+      } catch (e) {
+        console.error('最終表示年月保存エラー:', e);
+      }
+    }
+
+    /**
+     * 編集データ（社員リスト・シフト表・表示年月）をローカルストレージに自動保存する
+     */
+    function saveToStorage(silent = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY_STAFF, JSON.stringify(staffList));
+        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shiftStore));
+        localStorage.setItem(STORAGE_KEY_REV, DATA_REVISION_TAG);
+        saveLastYearMonth();
+        updateAutosaveTimestamp();
+      } catch (e) {
+        console.error('ストレージ保存エラー:', e);
+        if (!silent) {
+          showToast('ブラウザへの保存に失敗しました', 'error');
+        }
+      }
+    }
+
+    /**
+     * ヘッダーの自動保存インジケーターに保存時刻を表示する
+     */
+    function updateAutosaveTimestamp() {
+      const el = document.getElementById('autosave-indicator');
+      if (!el) return;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>自動保存済み (${hh}:${mm}:${ss})`;
+    }
+
+    /**
+     * データの読み込みと復元JSONデータの初期反映
+     */
+    function loadFromStorage() {
+      try {
+        const savedRev = localStorage.getItem(STORAGE_KEY_REV);
+
+        if (savedRev !== DATA_REVISION_TAG) {
+          staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+          shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+          currentYear = 2026;
+          currentMonth = 12;
+          saveToStorage(true);
+          return;
+        }
+
+        const savedLastYM = localStorage.getItem(STORAGE_KEY_LAST_YM);
+        if (savedLastYM) {
+          const parsedYM = JSON.parse(savedLastYM);
+          if (parsedYM && typeof parsedYM.year === 'number' && typeof parsedYM.month === 'number') {
+            if (parsedYM.year >= 2025 && parsedYM.year <= 2032 && parsedYM.month >= 1 && parsedYM.month <= 12) {
+              currentYear = parsedYM.year;
+              currentMonth = parsedYM.month;
+            }
+          }
+        }
+
+        const savedStaff = localStorage.getItem(STORAGE_KEY_STAFF);
+        if (savedStaff) {
+          const parsed = JSON.parse(savedStaff);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            staffList = parsed;
+          } else {
+            staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+          }
+        } else {
+          staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+        }
+
+        const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
+        if (savedShifts) {
+          shiftStore = JSON.parse(savedShifts) || JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+        } else {
+          shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+        }
+      } catch (e) {
+        console.error('ストレージ読み込みエラー:', e);
+        staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+        shiftStore = JSON.parse(JSON.stringify(RESTORED_SHIFT_STORE));
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgClass = type === 'error' ? 'bg-red-600' : (type === 'info' ? 'bg-slate-800' : 'bg-emerald-600');
+      toast.className = `${bgClass} text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    /**
+     * カスタム確認ダイアログ（「はい」「いいえ」の2択）
+     */
+    function showConfirmDialog(title, message, onConfirm, options = {}) {
+      const modal = document.getElementById('custom-confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+
+      const btnOk = document.getElementById('btn-confirm-ok');
+      const btnCancel = document.getElementById('btn-confirm-cancel');
+
+      btnOk.textContent = options.yesText || 'はい';
+      btnCancel.textContent = options.noText || 'いいえ';
+
+      if (options.danger) {
+        btnOk.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition';
+      } else {
+        btnOk.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition';
+      }
+
+      modal.classList.remove('hidden');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        btnOk.removeEventListener('click', handleOk);
+        btnCancel.removeEventListener('click', handleCancel);
+      };
+
+      const handleOk = () => {
+        cleanup();
+        onConfirm();
+      };
+      const handleCancel = () => cleanup();
+
+      btnOk.addEventListener('click', handleOk);
+      btnCancel.addEventListener('click', handleCancel);
+    }
+
+    /**
+     * アプリの動作モード（「閲覧のみ」または「編集」）をUI全体に適用する
+     */
+    function applyAppMode(mode) {
+      appMode = mode;
+      readonlyHighlightedStaff = null;
+      const isReadonly = (mode === 'readonly');
+
+      const modeBadge = document.getElementById('current-mode-badge');
+      const headerSubtitle = document.getElementById('header-subtitle');
+      const tableModeHint = document.getElementById('table-mode-hint');
+      const editControls = document.querySelectorAll('.edit-only-control');
+
+      if (isReadonly) {
+        document.body.classList.add('mode-readonly');
+        modeBadge.textContent = '閲覧のみ';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-700 border border-slate-300';
+        headerSubtitle.textContent = '現在「閲覧のみ」モードです（社員名をクリックするとハイライト表示されます）';
+        tableModeHint.textContent = '※社員名クリックでハイライト表示（再クリックで解除）';
+        tableModeHint.className = 'no-print text-slate-600 font-semibold';
+
+        editControls.forEach(el => el.classList.add('hidden'));
+      } else {
+        document.body.classList.remove('mode-readonly');
+        modeBadge.textContent = '編集モード';
+        modeBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+        headerSubtitle.textContent = 'セルをクリックして社員リストから簡単シフト入力・自動保存';
+        tableModeHint.textContent = '※氏名枠クリックで社員リストから入力（自動保存）';
+        tableModeHint.className = 'no-print text-blue-600 font-medium';
+
+        editControls.forEach(el => el.classList.remove('hidden'));
+      }
+
+      closePopover();
+      closeTimeEditModal();
+      closeStaffManageModal();
+      renderCalendar();
+    }
+
+    /**
+     * 起動時モード選択ポップアップを開く（「戻る」ボタン押下時など）
+     */
+    function openStartupModeModal() {
+      if (appMode === 'edit') {
+        saveToStorage(true);
+      }
+      readonlyHighlightedStaff = null;
+      closePopover();
+      closeTimeEditModal();
+      closeStaffManageModal();
+
+      const radio = document.querySelector(`input[name="app-mode"][value="${appMode}"]`);
+      if (radio) radio.checked = true;
+      updateStartupRadioCardStyles();
+
+      document.getElementById('startup-mode-modal').classList.remove('hidden');
+    }
+
+    /**
+     * 起動時モード選択カードの選択スタイル更新
+     */
+    function updateStartupRadioCardStyles() {
+      const selectedVal = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
+      const cardReadonly = document.getElementById('card-mode-readonly');
+      const cardEdit = document.getElementById('card-mode-edit');
+
+      if (selectedVal === 'readonly') {
+        cardReadonly.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-blue-600 bg-blue-50/70 cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+      } else {
+        cardReadonly.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white cursor-pointer transition select-none';
+        cardEdit.className = 'flex items-center gap-3.5 p-4 rounded-xl border-2 border-emerald-600 bg-emerald-50/70 cursor-pointer transition select-none';
+      }
+    }
+
+    /**
+     * 実際にブラウザのウィンドウを閉じる・ホーム画面へ戻る処理
+     */
+    function performWindowExit() {
+      saveToStorage(true);
+
+      try {
+        window.close();
+      } catch (e) {}
+
+      try {
+        if (typeof window.home === 'function') {
+          window.home();
+          return;
+        }
+      } catch (e) {}
+
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.href = 'about:blank';
+      }
+    }
+
+    /**
+     * アプリを終了する
+     */
+    function exitApplication() {
+      const wasEditMode = (appMode === 'edit');
+      saveToStorage(true);
+
+      const message = wasEditMode
+        ? '書き込んだ編集データは自動保存されました。アプリを終了しますか？'
+        : 'シフト管理カレンダーを終了して、ブラウザのホーム画面へ戻りますか？';
+
+      showConfirmDialog(
+        'アプリの終了',
+        message,
+        () => {
+          performWindowExit();
+        },
+        { yesText: 'はい（終了）', noText: 'いいえ' }
+      );
+    }
+
+    // =========================================================================
+    // 4. カレンダー生成・描画ロジック
+    // =========================================================================
+
+    function buildMonthWeeks(year, month) {
+      const firstDay = new Date(year, month - 1, 1);
+      const lastDay = new Date(year, month, 0);
+
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const startDate = new Date(year, month - 1, 1 - startOffset);
+
+      const endOffset = (7 - ((lastDay.getDay() + 6) % 7) - 1);
+      const endDate = new Date(year, month - 1, lastDay.getDate() + endOffset);
+
+      const weeks = [];
+      let current = new Date(startDate);
+
+      while (current <= endDate) {
+        const week = [];
+        for (let i = 0; i < 7; i++) {
+          week.push(new Date(current));
+          current.setDate(current.getDate() + 1);
+        }
+        weeks.push(week);
+      }
+      return weeks;
+    }
+
+    function renderCalendar() {
+      closePopover();
+      saveLastYearMonth();
+
+      document.getElementById('calendar-heading').textContent = `${currentYear}年 ${currentMonth}月 準夜勤シフト表`;
+      document.getElementById('summary-title').textContent = `${currentYear}年 ${currentMonth}月 スタッフ別出勤回数・勤務時間集計（当月日付分）`;
+      document.getElementById('select-year').value = String(currentYear);
+      document.getElementById('select-month').value = String(currentMonth);
+      document.getElementById('staff-count-badge').textContent = staffList.length;
+
+      // 閲覧モードのハイライト解除ボタンの表示制御
+      const clearHighlightBtn = document.getElementById('btn-clear-readonly-highlight');
+      const highlightLabel = document.getElementById('readonly-highlight-label');
+      if (appMode === 'readonly' && readonlyHighlightedStaff) {
+        clearHighlightBtn.classList.remove('hidden');
+        highlightLabel.textContent = `ハイライト中: ${readonlyHighlightedStaff}`;
+      } else {
+        clearHighlightBtn.classList.add('hidden');
+      }
+
+      const tbody = document.getElementById('calendar-body');
+      tbody.innerHTML = '';
+
+      const weeks = buildMonthWeeks(currentYear, currentMonth);
+      const isReadonly = (appMode === 'readonly');
+
+      weeks.forEach((weekDays) => {
+        // 1. 日付・祝日ヘッダー行
+        const dateRow = document.createElement('tr');
+        dateRow.className = 'week-top-border';
+
+        weekDays.forEach((d, colIdx) => {
+          const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+          const dateKey = formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+          const holidayName = JAPAN_HOLIDAYS[dateKey] || '';
+          const isSat = colIdx === 5;
+          const isSun = colIdx === 6;
+
+          const th = document.createElement('td');
+          th.colSpan = 2;
+
+          let bgClass = 'bg-slate-50';
+          let textClass = 'text-slate-800';
+
+          if (!isCurrentMonth) {
+            bgClass = 'bg-slate-100/80';
+            textClass = 'text-slate-400';
+          } else if (isSun || holidayName) {
+            bgClass = 'bg-red-50';
+            textClass = 'text-red-700';
+          } else if (isSat) {
+            bgClass = 'bg-blue-50';
+            textClass = 'text-blue-700';
+          }
+
+          th.className = `date-header-cell px-1.5 py-1 overflow-hidden ${bgClass} ${textClass}`;
+
+          const showMonthPrefix = (!isCurrentMonth && (d.getDate() === 1 || d.getDate() >= 25)) || (isCurrentMonth && d.getDate() === 1 && weekDays[0].getDate() !== 1);
+          const dateLabel = showMonthPrefix ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getDate()}`;
+
+          th.innerHTML = `
+            <div class="flex items-center justify-between gap-1 min-w-0">
+              <span class="font-bold text-xs sm:text-sm shrink-0">${dateLabel}</span>
+              ${holidayName ? `<span class="text-[10px] font-bold px-1 rounded ${isCurrentMonth ? 'bg-red-100 text-red-700' : 'text-slate-400'} truncate" title="${holidayName}">${holidayName}</span>` : ''}
+            </div>
+          `;
+          dateRow.appendChild(th);
+        });
+
+        tbody.appendChild(dateRow);
+
+        // 1.5 週ごとのサブヘッダー行（時間 | 氏名 × 7曜日）
+        const subHeaderRow = document.createElement('tr');
+        subHeaderRow.className = 'text-center text-[10px] sm:text-[11px] font-semibold border-b border-slate-300';
+        weekDays.forEach((d) => {
+          const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+          const subBg = isCurrentMonth ? 'bg-slate-100/80 text-slate-600' : 'bg-slate-100/50 text-slate-400';
+
+          const timeSubTh = document.createElement('td');
+          timeSubTh.className = `py-0.5 px-0.5 ${subBg}`;
+          timeSubTh.textContent = '時間';
+
+          const staffSubTh = document.createElement('td');
+          staffSubTh.className = `py-0.5 px-0.5 ${subBg}`;
+          staffSubTh.textContent = '氏名';
+
+          subHeaderRow.appendChild(timeSubTh);
+          subHeaderRow.appendChild(staffSubTh);
+        });
+        tbody.appendChild(subHeaderRow);
+
+        // 2. シフト3段行
+        for (let slotIdx = 0; slotIdx < 3; slotIdx++) {
+          const slotRow = document.createElement('tr');
+          slotRow.className = slotIdx === 2 ? 'slot-row week-bottom-border' : 'slot-row';
+
+          weekDays.forEach((d) => {
+            const isCurrentMonth = (d.getMonth() + 1) === currentMonth;
+            const dateKey = formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+            const slots = getSlotsForDate(d);
+            const slot = slots[slotIdx] || { time: '', staff: '' };
+
+            // 時間帯セル
+            const timeTd = document.createElement('td');
+            timeTd.className = `time-cell px-1 py-1 text-center text-[11px] sm:text-xs font-medium whitespace-nowrap select-none overflow-hidden ${
+              isCurrentMonth ? 'bg-white text-slate-600' : 'bg-slate-100/70 text-slate-400'
+            }`;
+            timeTd.textContent = slot.time;
+            if (!isReadonly) {
+              timeTd.title = 'クリックで時間帯を編集';
+              timeTd.addEventListener('click', () => openTimeEditModal(dateKey, slotIdx, slot.time));
+            }
+
+            // 氏名セル
+            const staffTd = document.createElement('td');
+            const colorCfg = getStaffColorConfig(slot.staff);
+
+            let cellBg = isCurrentMonth ? 'bg-white' : 'bg-slate-100/70';
+            let cellText = isCurrentMonth ? 'text-slate-900' : 'text-slate-400';
+
+            if (slot.staff && colorCfg) {
+              if (isCurrentMonth) {
+                cellBg = colorCfg.bg;
+                cellText = colorCfg.text;
+              } else {
+                cellBg = 'bg-slate-100';
+                cellText = 'text-slate-500';
+              }
+            }
+
+            // 閲覧モード時のハイライト／ダーク判定
+            let highlightClass = '';
+            if (isReadonly && readonlyHighlightedStaff) {
+              if (isStaffMatchedForHighlight(slot.staff, readonlyHighlightedStaff)) {
+                highlightClass = 'readonly-highlighted';
+              } else {
+                highlightClass = 'readonly-dimmed';
+              }
+            }
+
+            staffTd.className = `staff-cell px-1.5 py-1 text-center text-xs sm:text-sm font-bold truncate select-none ${cellBg} ${cellText} ${highlightClass}`;
+            staffTd.textContent = slot.staff || '';
+            staffTd.dataset.dateKey = dateKey;
+            staffTd.dataset.slotIndex = String(slotIdx);
+
+            if (!isReadonly) {
+              staffTd.title = slot.staff ? `${slot.staff}（クリックで変更）` : 'クリックで担当者を選択';
+              staffTd.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openStaffPopover(d, dateKey, slotIdx, staffTd);
+              });
+            } else {
+              staffTd.title = slot.staff
+                ? `${slot.staff}（クリックでハイライト表示／解除）`
+                : (readonlyHighlightedStaff ? 'クリックでハイライト解除' : '');
+              staffTd.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (slot.staff) {
+                  toggleReadonlyHighlight(slot.staff);
+                } else if (readonlyHighlightedStaff) {
+                  readonlyHighlightedStaff = null;
+                  renderCalendar();
+                }
+              });
+            }
+
+            slotRow.appendChild(timeTd);
+            slotRow.appendChild(staffTd);
+          });
+
+          tbody.appendChild(slotRow);
+        }
+      });
+
+      renderSummary();
+    }
+
+    function renderSummary() {
+      const summaryContainer = document.getElementById('staff-summary-list');
+      summaryContainer.innerHTML = '';
+
+      const lastDay = new Date(currentYear, currentMonth, 0).getDate();
+      const statsMap = {};
+
+      staffList.forEach(s => {
+        statsMap[s.name] = { count: 0, hours: 0, isRegistered: true };
+      });
+
+      for (let day = 1; day <= lastDay; day++) {
+        const d = new Date(currentYear, currentMonth - 1, day);
+        const slots = getSlotsForDate(d);
+
+        slots.forEach(slot => {
+          const name = (slot.staff || '').trim();
+          if (!name) return;
+          const hrs = calcHoursFromTimeStr(slot.time);
+
+          if (!statsMap[name]) {
+            statsMap[name] = { count: 0, hours: 0, isRegistered: false };
+          }
+          statsMap[name].count += 1;
+          statsMap[name].hours += hrs;
+        });
+      }
+
+      const entries = Object.entries(statsMap).filter(([_, val]) => val.count > 0 || val.isRegistered);
+
+      if (entries.length === 0) {
+        summaryContainer.innerHTML = '<span class="text-xs text-slate-400">出勤データがありません</span>';
+        return;
+      }
+
+      const isReadonly = (appMode === 'readonly');
+
+      entries.forEach(([name, stat]) => {
+        const colorCfg = getStaffColorConfig(name) || COLOR_PALETTE.slate;
+        const badge = document.createElement('div');
+
+        let extraClass = '';
+        if (isReadonly) {
+          extraClass = 'cursor-pointer transition hover:brightness-95';
+          if (readonlyHighlightedStaff) {
+            if (isStaffMatchedForHighlight(name, readonlyHighlightedStaff)) {
+              extraClass += ' ring-2 ring-amber-500 bg-amber-100 text-amber-950 font-extrabold';
+            } else {
+              extraClass += ' opacity-45';
+            }
+          }
+        }
+
+        badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} ${extraClass}`;
+        badge.innerHTML = `
+          <span class="font-bold">${name}</span>
+          <span class="bg-white/80 px-1.5 py-0.2 rounded font-semibold text-slate-700">${stat.count}回</span>
+          <span class="text-[11px] opacity-85">(${stat.hours}h)</span>
+        `;
+
+        if (isReadonly) {
+          badge.title = `${name}をハイライト表示／解除`;
+          badge.addEventListener('click', () => toggleReadonlyHighlight(name));
+        }
+
+        summaryContainer.appendChild(badge);
+      });
+    }
+
+    // =========================================================================
+    // 5. 社員選択ポップアップ操作（編集モード時のみ）
+    // =========================================================================
+
+    function openStaffPopover(dateObj, dateKey, slotIndex, cellEl) {
+      if (appMode === 'readonly') return;
+
+      document.querySelectorAll('.staff-cell.active-target').forEach(el => el.classList.remove('active-target'));
+      cellEl.classList.add('active-target');
+
+      activeTarget = { dateObj, dateKey, slotIndex, cellEl };
+
+      const slots = getSlotsForDate(dateObj);
+      const currentSlot = slots[slotIndex];
+      const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+
+      document.getElementById('popover-date-label').textContent =
+        `${dateObj.getFullYear()}年${dateObj.getMonth() + 1}月${dateObj.getDate()}日（${dayNames[dateObj.getDay()]}）`;
+      document.getElementById('popover-slot-label').textContent =
+        `時間帯: ${currentSlot.time || '未設定'} の担当者を選択`;
+
+      renderPopoverStaffButtons(currentSlot.staff);
+
+      const popover = document.getElementById('staff-picker-popover');
+      popover.classList.remove('hidden');
+
+      const rect = cellEl.getBoundingClientRect();
+      const popRect = popover.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let left = rect.left;
+      let top = rect.bottom + 6;
+
+      if (left + popRect.width > vw - 12) {
+        left = vw - popRect.width - 12;
+      }
+      if (left < 12) left = 12;
+
+      if (top + popRect.height > vh - 12) {
+        top = rect.top - popRect.height - 6;
+      }
+      if (top < 12) top = 12;
+
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+    }
+
+    function renderPopoverStaffButtons(selectedName) {
+      const container = document.getElementById('popover-staff-buttons');
+      container.innerHTML = '';
+
+      staffList.forEach(staff => {
+        const colorCfg = COLOR_PALETTE[staff.color] || COLOR_PALETTE.blue;
+        const isSelected = staff.name === selectedName;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-2.5 py-2 rounded-lg text-left text-xs font-bold border transition flex items-center justify-between ${
+          isSelected
+            ? 'ring-2 ring-blue-600 bg-blue-600 text-white border-blue-600'
+            : `${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} hover:brightness-95`
+        }`;
+        btn.innerHTML = `
+          <span class="truncate">${staff.name}</span>
+          ${isSelected ? '<span class="text-[10px]">✓</span>' : ''}
+        `;
+
+        btn.addEventListener('click', () => {
+          applyStaffToActiveSlot(staff.name);
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    function applyStaffToActiveSlot(staffName) {
+      if (appMode === 'readonly' || !activeTarget) return;
+      const { dateObj, dateKey, slotIndex } = activeTarget;
+      const slots = getSlotsForDate(dateObj);
+      slots[slotIndex].staff = staffName;
+      shiftStore[dateKey] = slots;
+
+      saveToStorage();
+      closePopover();
+      renderCalendar();
+    }
+
+    function closePopover() {
+      const popover = document.getElementById('staff-picker-popover');
+      popover.classList.add('hidden');
+      document.querySelectorAll('.staff-cell.active-target').forEach(el => el.classList.remove('active-target'));
+      activeTarget = null;
+    }
+
+    // =========================================================================
+    // 6. 時間帯編集モーダル操作（編集モード時のみ）
+    // =========================================================================
+
+    function openTimeEditModal(dateKey, slotIndex, currentTime) {
+      if (appMode === 'readonly') return;
+      closePopover();
+      activeTimeTarget = { dateKey, slotIndex };
+      const input = document.getElementById('input-edit-time');
+      input.value = currentTime;
+      document.getElementById('time-edit-modal').classList.remove('hidden');
+      input.focus();
+      input.select();
+    }
+
+    function closeTimeEditModal() {
+      document.getElementById('time-edit-modal').classList.add('hidden');
+      activeTimeTarget = null;
+    }
+
+    // =========================================================================
+    // 7. 社員リスト管理モーダル操作（編集モード時のみ）
+    // =========================================================================
+
+    function openStaffManageModal() {
+      if (appMode === 'readonly') return;
+      closePopover();
+      renderModalStaffList();
+      document.getElementById('staff-manage-modal').classList.remove('hidden');
+    }
+
+    function closeStaffManageModal() {
+      document.getElementById('staff-manage-modal').classList.add('hidden');
+      renderCalendar();
+    }
+
+    function renderModalStaffList() {
+      const container = document.getElementById('modal-staff-list');
+      container.innerHTML = '';
+
+      if (staffList.length === 0) {
+        container.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">社員が登録されていません。上のフォームから追加してください。</p>';
+        return;
+      }
+
+      staffList.forEach((staff, idx) => {
+        const colorCfg = COLOR_PALETTE[staff.color] || COLOR_PALETTE.blue;
         const row = document.createElement('div');
-        row.className = `grid grid-cols-12 items-center py-2 px-2.5 transition-colors ${isRoll ? 'bg-amber-50/30' : 'bg-white'}`;
-
-        // バッジの色分け（枚＝ブルー系、本＝アンバー系）
-        const badgeClass = isRoll 
-          ? 'bg-amber-100 text-amber-800 border-amber-200' 
-          : 'bg-blue-50 text-blue-700 border-blue-200';
+        row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition';
 
         row.innerHTML = `
-          <!-- 金種ラベル（col-span-3） -->
-          <div class="col-span-3 pr-0.5">
-            <div class="font-bold text-slate-800 text-sm sm:text-base leading-tight">${item.label}</div>
-            ${item.subLabel ? `<div class="text-[9px] sm:text-[10px] text-slate-400 mt-0.5 leading-none">${item.subLabel}</div>` : ''}
-          </div>
-
-          <!-- 数量入力（-ボタン / 入力欄 / +ボタン / 単位）（col-span-6） -->
-          <div class="col-span-6 flex items-center justify-center gap-1">
-            <button 
-              type="button" 
-              data-target="input_${item.id}" 
-              data-delta="-1"
-              aria-label="${item.label}を1減らす"
-              class="step-btn w-8 h-9 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 border border-slate-300 text-slate-700 font-bold text-lg select-none transition-colors shrink-0"
-            >−</button>
-
-            <input 
-              type="number" 
-              id="input_${item.id}" 
-              data-id="${item.id}"
-              data-index="${index}"
-              inputmode="numeric" 
-              min="0"
-              placeholder="0"
-              class="qty-input w-12 sm:w-14 text-right font-bold text-base sm:text-lg text-slate-900 bg-slate-50 border border-slate-300 rounded-lg px-1.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all"
-            >
-
-            <button 
-              type="button" 
-              data-target="input_${item.id}" 
-              data-delta="1"
-              aria-label="${item.label}を1増やす"
-              class="step-btn w-8 h-9 flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 border border-slate-300 text-slate-700 font-bold text-lg select-none transition-colors shrink-0"
-            >＋</button>
-
-            <span class="text-[11px] font-bold px-1 py-1 rounded border ${badgeClass} select-none shrink-0">
-              ${item.unitLabel}
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <span class="text-xs font-bold text-slate-400 w-5 text-right">${idx + 1}.</span>
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold border ${colorCfg.bg} ${colorCfg.text} ${colorCfg.border} truncate">
+              ${staff.name}
             </span>
           </div>
-
-          <!-- 小計金額（col-span-3） -->
-          <div class="col-span-3 text-right pl-0.5">
-            <span id="subtotal_${item.id}" class="font-bold text-slate-700 text-sm sm:text-base">0</span>
-            <span class="text-[11px] text-slate-500 ml-0.5">円</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <select data-idx="${idx}" class="staff-color-select text-xs border border-slate-200 rounded-md px-1.5 py-1 bg-slate-50 text-slate-700" title="表示カラー変更">
+              ${COLOR_KEYS.map(k => `<option value="${k}" ${staff.color === k ? 'selected' : ''}>${COLOR_PALETTE[k].label}</option>`).join('')}
+            </select>
+            <button type="button" data-idx="${idx}" class="btn-move-up p-1.5 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="上へ移動">
+              ▲
+            </button>
+            <button type="button" data-idx="${idx}" class="btn-move-down p-1.5 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30" ${idx === staffList.length - 1 ? 'disabled' : ''} title="下へ移動">
+              ▼
+            </button>
+            <button type="button" data-idx="${idx}" class="btn-delete-staff p-1.5 rounded hover:bg-red-100 text-red-600 font-bold text-xs" title="リストから削除">
+              削除
+            </button>
           </div>
         `;
 
-        listContainer.appendChild(row);
+        container.appendChild(row);
       });
 
-      attachInputListeners();
-    }
-
-    /**
-     * 入力フィールドおよび +/- ボタンのイベントリスナー設定
-     */
-    function attachInputListeners() {
-      const inputs = document.querySelectorAll('.qty-input');
-      
-      inputs.forEach((input, idx) => {
-        // 値変更時にリアルタイム計算＆保存
-        input.addEventListener('input', () => {
-          if (input.value !== '' && Number(input.value) < 0) {
-            input.value = 0;
-          }
-          calculateAll();
-          saveState();
+      container.querySelectorAll('.staff-color-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const i = Number(e.target.dataset.idx);
+          staffList[i].color = e.target.value;
+          saveToStorage();
+          renderModalStaffList();
         });
+      });
 
-        // フォーカス時に全選択して打ち直しやすくする
-        input.addEventListener('focus', () => {
-          input.select();
-        });
-
-        // Enterキーで次の金種へ移動
-        input.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            const nextInput = inputs[idx + 1];
-            if (nextInput) {
-              nextInput.focus();
-            } else {
-              input.blur();
-            }
+      container.querySelectorAll('.btn-move-up').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          if (i > 0) {
+            [staffList[i - 1], staffList[i]] = [staffList[i], staffList[i - 1]];
+            saveToStorage();
+            renderModalStaffList();
           }
         });
       });
 
-      // +/- ボタンのクリックイベント
-      const stepBtns = document.querySelectorAll('.step-btn');
-      stepBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const targetId = btn.getAttribute('data-target');
-          const delta = parseInt(btn.getAttribute('data-delta'), 10);
-          const inputEl = document.getElementById(targetId);
-          if (!inputEl) return;
-
-          const currentVal = parseInt(inputEl.value, 10) || 0;
-          const nextVal = Math.max(0, currentVal + delta);
-          inputEl.value = nextVal === 0 ? '' : nextVal;
-
-          calculateAll();
-          saveState();
+      container.querySelectorAll('.btn-move-down').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          if (i < staffList.length - 1) {
+            [staffList[i], staffList[i + 1]] = [staffList[i + 1], staffList[i]];
+            saveToStorage();
+            renderModalStaffList();
+          }
         });
       });
 
-      // 設定金額の変更監視
-      targetAmountInput.addEventListener('input', () => {
-        calculateAll();
-        saveState();
-      });
-
-      targetAmountInput.addEventListener('focus', () => {
-        targetAmountInput.select();
+      container.querySelectorAll('.btn-delete-staff').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.currentTarget.dataset.idx);
+          const targetName = staffList[i].name;
+          staffList.splice(i, 1);
+          saveToStorage();
+          renderModalStaffList();
+          showToast(`「${targetName}」を社員リストから削除しました`, 'info');
+        });
       });
     }
 
-    /**
-     * 全体の金額と過不足を計算して画面を更新
-     */
-    function calculateAll() {
-      let grandTotal = 0;
+    // =========================================================================
+    // 8. PDF出力機能（編集モード時のみ利用可能）
+    // =========================================================================
 
-      DENOMINATIONS.forEach((item) => {
-        const inputEl = document.getElementById(`input_${item.id}`);
-        const subtotalEl = document.getElementById(`subtotal_${item.id}`);
-        
-        const qty = parseInt(inputEl.value, 10) || 0;
-        const subtotal = qty * item.unitValue;
-        grandTotal += subtotal;
+    function triggerPrintPdf() {
+      if (appMode === 'readonly') return;
+      closePopover();
+      const prevTitle = document.title;
+      document.title = `${currentYear}年${currentMonth}月_準夜勤シフト表`;
+      window.print();
+      setTimeout(() => {
+        document.title = prevTitle;
+      }, 500);
+    }
 
-        subtotalEl.textContent = formatNumber(subtotal);
-        
-        // 金額が入っている行は文字色を強調
-        if (subtotal > 0) {
-          subtotalEl.classList.remove('text-slate-700');
-          subtotalEl.classList.add('text-slate-900');
+    function triggerDirectDownloadPdf() {
+      if (appMode === 'readonly') return;
+      closePopover();
+      const element = document.getElementById('print-area');
+      if (typeof html2pdf === 'undefined') {
+        triggerPrintPdf();
+        return;
+      }
+
+      showToast('PDFファイルを生成しています...', 'info');
+
+      const opt = {
+        margin:       [6, 6, 6, 6],
+        filename:     `${currentYear}年${String(currentMonth).padStart(2, '0')}月_準夜勤シフト表.pdf`,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, logging: false },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'landscape' }
+      };
+
+      html2pdf().set(opt).from(element).save()
+        .then(() => {
+          showToast('PDFをダウンロードしました！');
+        })
+        .catch((err) => {
+          console.error('PDF生成エラー:', err);
+          showToast('直接保存に失敗したため印刷画面を開きます', 'error');
+          triggerPrintPdf();
+        });
+    }
+
+    // =========================================================================
+    // 9. 初期化 & イベントリスナー登録
+    // =========================================================================
+
+    function initPasswordAuth() {
+      const authModal = document.getElementById('password-auth-modal');
+      const authForm = document.getElementById('form-password-auth');
+      const passInput = document.getElementById('input-app-password');
+      const errorMsg = document.getElementById('password-error-msg');
+      const card = document.getElementById('password-card');
+
+      setTimeout(() => passInput.focus(), 100);
+
+      passInput.addEventListener('input', () => {
+        errorMsg.classList.add('hidden');
+        passInput.classList.remove('border-red-500');
+      });
+
+      authForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = passInput.value.trim();
+
+        if (entered === APP_PASSWORD) {
+          authModal.classList.add('hidden');
+          document.getElementById('startup-mode-modal').classList.remove('hidden');
+          showToast('認証に成功しました（2026年12月10日データ復元済み）', 'success');
         } else {
-          subtotalEl.classList.remove('text-slate-900');
-          subtotalEl.classList.add('text-slate-700');
+          errorMsg.classList.remove('hidden');
+          passInput.classList.add('border-red-500');
+          passInput.value = '';
+          passInput.focus();
+
+          card.classList.remove('animate-shake');
+          void card.offsetWidth;
+          card.classList.add('animate-shake');
         }
       });
 
-      // バラ銭（金額直接入力）を加算
-      const looseCoins = parseInt(looseCoinsInput.value, 10) || 0;
-      grandTotal += looseCoins;
-
-      // 合計金額の更新
-      totalAmountDisplay.textContent = formatNumber(grandTotal);
-      footerTotalDisplay.textContent = formatNumber(grandTotal);
-
-      // 設定金額との差額計算（現在合計 - 設定金額）
-      const targetAmount = parseInt(targetAmountInput.value, 10) || 0;
-      const diff = grandTotal - targetAmount;
-
-      // 差額の表示スタイル切り替え
-      diffCard.classList.remove('bg-emerald-50', 'border-emerald-300', 'bg-rose-50', 'border-rose-300', 'bg-amber-50', 'border-amber-300', 'bg-white', 'border-slate-200');
-      diffBadge.classList.remove('bg-emerald-500', 'text-white', 'bg-rose-500', 'bg-amber-500', 'bg-slate-100', 'text-slate-600');
-      diffAmountDisplay.classList.remove('text-emerald-700', 'text-rose-600', 'text-amber-700', 'text-slate-700');
-
-      if (diff === 0) {
-        // ピッタリ一致
-        diffCard.classList.add('bg-emerald-50', 'border-emerald-300');
-        diffBadge.classList.add('bg-emerald-500', 'text-white');
-        diffBadge.textContent = '一致 OK';
-        diffAmountDisplay.classList.add('text-emerald-700');
-        diffAmountDisplay.textContent = '0';
-      } else if (diff > 0) {
-        // 過剰（プラス）
-        diffCard.classList.add('bg-amber-50', 'border-amber-300');
-        diffBadge.classList.add('bg-amber-500', 'text-white');
-        diffBadge.textContent = '過剰 (+)';
-        diffAmountDisplay.classList.add('text-amber-700');
-        diffAmountDisplay.textContent = `+${formatNumber(diff)}`;
-      } else {
-        // 不足（マイナス）
-        diffCard.classList.add('bg-rose-50', 'border-rose-300');
-        diffBadge.classList.add('bg-rose-500', 'text-white');
-        diffBadge.textContent = '不足 (-)';
-        diffAmountDisplay.classList.add('text-rose-600');
-        diffAmountDisplay.textContent = formatNumber(diff);
-      }
+      document.getElementById('btn-password-exit').addEventListener('click', () => {
+        performWindowExit();
+      });
     }
 
-    /**
-     * LINE送信用のテキストを生成してクリップボードにコピー
-     */
-    function copyResultForLine() {
-      const now = new Date();
-      const month = now.getMonth() + 1;
-      const day = now.getDate();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-
-      let grandTotal = 0;
-      const lines = [];
-
-      lines.push(`【金庫引継】${month}/${day} ${hours}:${minutes}`);
-      lines.push('━━━━━━━━━━━━━━');
-
-      DENOMINATIONS.forEach((item) => {
-        const inputEl = document.getElementById(`input_${item.id}`);
-        const qty = parseInt(inputEl.value, 10) || 0;
-        const subtotal = qty * item.unitValue;
-        grandTotal += subtotal;
-        lines.push(`${item.label}：${qty}${item.unitLabel}（${formatNumber(subtotal)}円）`);
+    function initControls() {
+      document.querySelectorAll('input[name="app-mode"]').forEach(radio => {
+        radio.addEventListener('change', updateStartupRadioCardStyles);
       });
 
-      const looseCoins = parseInt(looseCoinsInput.value, 10) || 0;
-      grandTotal += looseCoins;
-      lines.push(`バラ銭：${formatNumber(looseCoins)}円`);
+      document.getElementById('btn-startup-confirm').addEventListener('click', () => {
+        const selectedMode = document.querySelector('input[name="app-mode"]:checked')?.value || 'readonly';
+        document.getElementById('startup-mode-modal').classList.add('hidden');
+        applyAppMode(selectedMode);
+        if (selectedMode === 'edit') {
+          updateAutosaveTimestamp();
+        }
+        showToast(
+          selectedMode === 'edit'
+            ? '「編集モード」で開始しました（変更は自動保存されます）'
+            : '「閲覧のみモード」で開始しました（社員名クリックでハイライト）',
+          'info'
+        );
+      });
 
-      const targetAmount = parseInt(targetAmountInput.value, 10) || 0;
-      const diff = grandTotal - targetAmount;
-      let diffText = '0円（一致 OK）';
-      if (diff > 0) {
-        diffText = `+${formatNumber(diff)}円（過剰）`;
-      } else if (diff < 0) {
-        diffText = `${formatNumber(diff)}円（不足）`;
+      document.getElementById('btn-startup-exit').addEventListener('click', exitApplication);
+      document.getElementById('btn-back-to-mode').addEventListener('click', openStartupModeModal);
+      document.getElementById('btn-app-exit').addEventListener('click', exitApplication);
+
+      // 閲覧モードのハイライト解除ボタン
+      document.getElementById('btn-clear-readonly-highlight').addEventListener('click', () => {
+        readonlyHighlightedStaff = null;
+        renderCalendar();
+      });
+
+      // 年度セレクト (2025年 〜 2032年)
+      const selectYear = document.getElementById('select-year');
+      for (let y = 2025; y <= 2032; y++) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = `${y}年`;
+        if (y === currentYear) opt.selected = true;
+        selectYear.appendChild(opt);
+      }
+      selectYear.addEventListener('change', (e) => {
+        currentYear = Number(e.target.value);
+        saveLastYearMonth();
+        renderCalendar();
+      });
+
+      // 月セレクト (1月 〜 12月)
+      const selectMonth = document.getElementById('select-month');
+      for (let m = 1; m <= 12; m++) {
+        const opt = document.createElement('option');
+        opt.value = String(m);
+        opt.textContent = `${m}月`;
+        if (m === currentMonth) opt.selected = true;
+        selectMonth.appendChild(opt);
       }
 
-      lines.push('━━━━━━━━━━━━━━');
-      lines.push(`合計金額：${formatNumber(grandTotal)}円`);
-      lines.push(`設定金額：${formatNumber(targetAmount)}円`);
-      lines.push(`差額：${diffText}`);
+      selectMonth.addEventListener('change', (e) => {
+        currentMonth = Number(e.target.value);
+        saveLastYearMonth();
+        renderCalendar();
+      });
 
-      const textToCopy = lines.join('\n');
-
-      // iFrame環境でも確実に動作するよう textarea + execCommand('copy') を使用
-      const tempTextarea = document.createElement('textarea');
-      tempTextarea.value = textToCopy;
-      tempTextarea.style.position = 'fixed';
-      tempTextarea.style.left = '-9999px';
-      tempTextarea.style.top = '0';
-      document.body.appendChild(tempTextarea);
-      tempTextarea.focus();
-      tempTextarea.select();
-
-      try {
-        const successful = document.execCommand('copy');
-        if (successful) {
-          showToast('LINE用に結果をコピーしました！');
+      // 前月・翌月ボタン
+      document.getElementById('btn-prev-month').addEventListener('click', () => {
+        if (currentMonth === 1) {
+          currentYear -= 1;
+          currentMonth = 12;
         } else {
-          showToast('コピーに失敗しました');
+          currentMonth -= 1;
         }
-      } catch (err) {
-        showToast('コピーに失敗しました');
-      }
+        saveLastYearMonth();
+        renderCalendar();
+      });
 
-      document.body.removeChild(tempTextarea);
-    }
+      document.getElementById('btn-next-month').addEventListener('click', () => {
+        if (currentMonth === 12) {
+          currentYear += 1;
+          currentMonth = 1;
+        } else {
+          currentMonth += 1;
+        }
+        saveLastYearMonth();
+        renderCalendar();
+      });
 
-    /**
-     * 入力状態をローカルストレージへ保存（誤ってリロードしても消えないように）
-     */
-    function saveState() {
-      try {
-        const quantities = {};
-        DENOMINATIONS.forEach((item) => {
-          const val = document.getElementById(`input_${item.id}`).value;
-          if (val !== '') {
-            quantities[item.id] = val;
-          }
+      // 社員リスト管理モーダル開閉
+      document.getElementById('btn-open-staff-modal').addEventListener('click', openStaffManageModal);
+      document.getElementById('btn-close-staff-modal').addEventListener('click', closeStaffManageModal);
+      document.getElementById('btn-done-staff-modal').addEventListener('click', closeStaffManageModal);
+
+      // モーダルからの新規社員追加
+      document.getElementById('form-add-staff-modal').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly') return;
+        const nameInput = document.getElementById('input-new-staff-name');
+        const colorSelect = document.getElementById('select-new-staff-color');
+        const name = nameInput.value.trim();
+        if (!name) return;
+
+        if (staffList.some(s => s.name === name)) {
+          showToast(`「${name}」は既に登録されています`, 'error');
+          return;
+        }
+
+        staffList.push({
+          id: 'stf_' + Date.now(),
+          name,
+          color: colorSelect.value
         });
-        const state = {
-          targetAmount: targetAmountInput.value,
-          looseCoins: looseCoinsInput.value,
-          quantities: quantities
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        // ストレージ制限時は無視
-      }
-    }
+        saveToStorage();
+        nameInput.value = '';
+        renderModalStaffList();
+        showToast(`社員リストに「${name}」を追加しました`);
+      });
 
-    /**
-     * 保存された状態を復元
-     */
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const state = JSON.parse(raw);
-        if (state.targetAmount !== undefined && state.targetAmount !== '') {
-          targetAmountInput.value = state.targetAmount;
-        }
-        if (state.looseCoins !== undefined) {
-          looseCoinsInput.value = state.looseCoins;
-        }
-        if (state.quantities) {
-          DENOMINATIONS.forEach((item) => {
-            if (state.quantities[item.id] !== undefined) {
-              document.getElementById(`input_${item.id}`).value = state.quantities[item.id];
-            }
+      // 初期社員リスト（復元9名）に戻す
+      document.getElementById('btn-reset-default-staff').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
+        showConfirmDialog(
+          '社員リストの初期化',
+          '社員リストを復元データ（9名）に戻しますか？',
+          () => {
+            staffList = JSON.parse(JSON.stringify(RESTORED_STAFF_LIST));
+            saveToStorage();
+            renderModalStaffList();
+            showToast('社員リストを復元データ（9名）に戻しました');
+          },
+          { yesText: 'はい', noText: 'いいえ', danger: true }
+        );
+      });
+
+      // ポップアップ内「空欄にする」ボタン
+      document.getElementById('btn-clear-slot').addEventListener('click', () => {
+        applyStaffToActiveSlot('');
+      });
+
+      // ポップアップ内「その場で追加して入力」フォーム
+      document.getElementById('form-quick-add-staff').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly') return;
+        const input = document.getElementById('input-quick-staff-name');
+        const newName = input.value.trim();
+        if (!newName) return;
+
+        if (!staffList.some(s => s.name === newName)) {
+          const nextColor = COLOR_KEYS[staffList.length % COLOR_KEYS.length];
+          staffList.push({
+            id: 'stf_' + Date.now(),
+            name: newName,
+            color: nextColor
           });
+          showToast(`「${newName}」を社員リストに追加して入力しました`);
         }
-      } catch (e) {
-        // パースエラー時は初期値のまま
-      }
-    }
-
-    /**
-     * トースト通知を表示
-     */
-    let toastTimer = null;
-    function showToast(message) {
-      toast.textContent = message;
-      toast.classList.remove('opacity-0');
-      toast.classList.add('opacity-100');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.classList.remove('opacity-100');
-        toast.classList.add('opacity-0');
-      }, 2200);
-    }
-
-    // LINE送信用コピーボタンのイベント
-    copyLineBtn.addEventListener('click', copyResultForLine);
-
-    /**
-     * クリアーボタンおよび確認モーダルの制御
-     */
-    clearBtn.addEventListener('click', () => {
-      confirmModal.classList.remove('hidden');
-      confirmModal.classList.add('flex');
-    });
-
-    cancelClearBtn.addEventListener('click', () => {
-      confirmModal.classList.add('hidden');
-      confirmModal.classList.remove('flex');
-    });
-
-    // モーダル背景タップで閉じる
-    confirmModal.addEventListener('click', (e) => {
-      if (e.target === confirmModal) {
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-      }
-    });
-
-    // 削除実行（枚数と本数とバラ銭の入力セルをすべて空にして初期化）
-    executeClearBtn.addEventListener('click', () => {
-      DENOMINATIONS.forEach((item) => {
-        const inputEl = document.getElementById(`input_${item.id}`);
-        inputEl.value = '';
+        input.value = '';
+        applyStaffToActiveSlot(newName);
       });
-      looseCoinsInput.value = '';
-      calculateAll();
-      saveState();
 
-      confirmModal.classList.add('hidden');
-      confirmModal.classList.remove('flex');
-      showToast('入力内容をクリアーしました');
-    });
+      // ポップアップ閉じるボタン & 外側クリックで閉じる
+      document.getElementById('btn-close-popover').addEventListener('click', closePopover);
+      document.addEventListener('click', (e) => {
+        const popover = document.getElementById('staff-picker-popover');
+        if (!popover.classList.contains('hidden') && !popover.contains(e.target) && !e.target.closest('.staff-cell')) {
+          closePopover();
+        }
+      });
 
-    /**
-     * アプリ終了ボタンおよび確認モーダルの制御
-     */
-    exitAppBtn.addEventListener('click', () => {
-      exitConfirmModal.classList.remove('hidden');
-      exitConfirmModal.classList.add('flex');
-    });
+      // 時間帯編集モーダルイベント
+      document.getElementById('btn-close-time-modal').addEventListener('click', closeTimeEditModal);
+      document.getElementById('btn-cancel-time-modal').addEventListener('click', closeTimeEditModal);
+      document.querySelectorAll('.time-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('input-edit-time').value = btn.dataset.val;
+        });
+      });
+      document.getElementById('form-edit-time').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appMode === 'readonly' || !activeTimeTarget) return;
+        const val = document.getElementById('input-edit-time').value.trim();
+        const { dateKey, slotIndex } = activeTimeTarget;
+        if (shiftStore[dateKey] && shiftStore[dateKey][slotIndex]) {
+          shiftStore[dateKey][slotIndex].time = val;
+          saveToStorage();
+        }
+        closeTimeEditModal();
+        renderCalendar();
+        showToast('時間帯を更新しました');
+      });
 
-    cancelExitBtn.addEventListener('click', () => {
-      exitConfirmModal.classList.add('hidden');
-      exitConfirmModal.classList.remove('flex');
-    });
+      // 初期化ボタン
+      document.getElementById('btn-reset-month').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
+        showConfirmDialog(
+          'シフトの初期化確認',
+          '本当に初期化しますか？',
+          () => {
+            const lastDay = new Date(currentYear, currentMonth, 0).getDate();
+            for (let day = 1; day <= lastDay; day++) {
+              const d = new Date(currentYear, currentMonth - 1, day);
+              const key = formatDateKey(currentYear, currentMonth, day);
+              const slots = getSlotsForDate(d);
+              shiftStore[key] = slots.map(slot => ({
+                time: slot.time,
+                staff: ''
+              }));
+            }
+            saveToStorage();
+            renderCalendar();
+            showToast(`${currentYear}年${currentMonth}月のシフトを初期化しました`);
+          },
+          { yesText: 'はい', noText: 'いいえ', danger: true }
+        );
+      });
 
-    exitConfirmModal.addEventListener('click', (e) => {
-      if (e.target === exitConfirmModal) {
-        exitConfirmModal.classList.add('hidden');
-        exitConfirmModal.classList.remove('flex');
-      }
-    });
+      // PDF出力ボタン（編集モード時のみ有効）
+      document.getElementById('btn-print-pdf').addEventListener('click', triggerPrintPdf);
+      document.getElementById('btn-download-pdf').addEventListener('click', triggerDirectDownloadPdf);
 
-    // 終了実行（ウィンドウを閉じる試行 ＋ 閉じられない環境用の終了画面表示）
-    executeExitBtn.addEventListener('click', () => {
-      saveState();
-      exitConfirmModal.classList.add('hidden');
-      exitConfirmModal.classList.remove('flex');
+      // JSONバックアップ保存・復元（編集モード時のみ有効）
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        if (appMode === 'readonly') return;
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          staffList,
+          shiftStore
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `準夜勤シフトデータ_${currentYear}年${currentMonth}月.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('シフトデータをJSONで保存しました');
+      });
 
-      // 終了画面を表示
-      exitedScreen.classList.remove('hidden');
-      exitedScreen.classList.add('flex');
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        if (appMode === 'readonly') return;
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (data.staffList && Array.isArray(data.staffList)) {
+              staffList = data.staffList;
+            }
+            if (data.shiftStore && typeof data.shiftStore === 'object') {
+              shiftStore = data.shiftStore;
+            }
+            saveToStorage();
+            renderCalendar();
+            showToast('JSONデータからシフトを復元しました');
+          } catch (err) {
+            showToast('JSONファイルの読み込みに失敗しました', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
 
-      // ブラウザタブ・PWAウィンドウを閉じる試行
-      try {
-        window.open('', '_self', '');
-        window.close();
-      } catch (e) {
-        // セキュリティ制限で閉じられない場合は終了画面のまま待機
-      }
-    });
+      // Escキーでポップアップやモーダル、閲覧ハイライトを閉じる
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closePopover();
+          closeTimeEditModal();
+          closeStaffManageModal();
+          if (appMode === 'readonly' && readonlyHighlightedStaff) {
+            readonlyHighlightedStaff = null;
+            renderCalendar();
+          }
+        }
+      });
 
-    // アプリに戻るボタン
-    reopenAppBtn.addEventListener('click', () => {
-      exitedScreen.classList.add('hidden');
-      exitedScreen.classList.remove('flex');
-    });
+      window.addEventListener('beforeunload', () => {
+        saveToStorage(true);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && appMode === 'edit') {
+          saveToStorage(true);
+        }
+      });
+    }
 
-    // 初期化処理
+    // アプリ起動
     window.addEventListener('DOMContentLoaded', () => {
-      renderRows();
-      loadState();
-      calculateAll();
+      loadFromStorage();
+      initPasswordAuth();
+      initControls();
+      applyAppMode('readonly');
+      updateStartupRadioCardStyles();
     });
   </script>
 </body>
